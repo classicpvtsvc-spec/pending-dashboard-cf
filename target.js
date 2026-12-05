@@ -159,7 +159,7 @@ function mtBuildRows(type, table) {
     if (missing.length) throw new Error('column(s) not found: ' + missing.join(', '));
     const iD = H.indexOf('INVOICE_DT'), iB = H.indexOf('BRANCH_CD'), iW = H.indexOf('WARRANTY_CODE'), iA = H.indexOf(amtName);
     // optional columns for the breakdown tables (older saved files may not have them)
-    const iWT = H.indexOf('WARRANTY_TYPE'), iBR = H.indexOf('BRAND_CD');
+    const iWT = H.indexOf('WARRANTY_TYPE'), iBR = H.indexOf('BRAND_CD'), iCost = H.indexOf('AVG_PRICE');
     const clean = v => String(v === undefined || v === null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim();
 
     const rows = [];
@@ -179,15 +179,16 @@ function mtBuildRows(type, table) {
             w: type === 'repair' ? String(r[iW] === undefined || r[iW] === null ? '' : r[iW]).trim().toUpperCase() : '',
             amt: amt,
             wt: type === 'repair' ? (iWT >= 0 ? (legend[clean(r[iWT])] !== undefined ? legend[clean(r[iWT])] : clean(r[iWT])) : null) : null,      // Warranty Type (repair)
-            b: type === 'counter' ? (iBR >= 0 ? mtCode(clean(r[iBR])) : null) : null  // Brand code (counter)
+            b: iBR >= 0 ? mtCode(clean(r[iBR])) : null,                                   // Brand code (counter breakdown + Revenue Report)
+            cost: type === 'counter' ? (iCost >= 0 ? mtNum(r[iCost]) : null) : null       // AVG_PRICE = part cost (Revenue Report)
         });
     });
     return rows;
 }
 
-/** Only date, branch code, warranty code/type (repair), brand code (counter) and amount are kept online - nothing else from the original file. */
+/** Only date, branch code, warranty code/type, brand code, amount (and part cost for Counter Sale) are kept online - nothing else from the original file. */
 function mtCompactFile(type, rows, originalName) {
-    const head = type === 'repair' ? 'INVOICE_DT\tBRANCH_CD\tWARRANTY_CODE\tINVOICE_AMT\tWARRANTY_TYPE' : 'INVOICE_DT\tBRANCH_CD\tNET_PRICE\tBRAND_CD';
+    const head = type === 'repair' ? 'INVOICE_DT\tBRANCH_CD\tWARRANTY_CODE\tINVOICE_AMT\tWARRANTY_TYPE\tBRAND_CD' : 'INVOICE_DT\tBRANCH_CD\tNET_PRICE\tBRAND_CD\tAVG_PRICE';
     const ids = {}, legendLines = [];
     const typeId = name => {
         if (!name) return '';
@@ -196,7 +197,7 @@ function mtCompactFile(type, rows, originalName) {
     };
     const lines = rows.map(r => {
         const d = r.date.replace(/-/g, '');
-        return type === 'repair' ? `${d}\t${r.code}\t${r.w}\t${r.amt}\t${typeId(r.wt)}` : `${d}\t${r.code}\t${r.amt}\t${r.b || ''}`;
+        return type === 'repair' ? `${d}\t${r.code}\t${r.w}\t${r.amt}\t${typeId(r.wt)}\t${r.b || ''}` : `${d}\t${r.code}\t${r.amt}\t${r.b || ''}\t${r.cost === null || r.cost === undefined ? '' : r.cost}`;
     });
     if (legendLines.length) lines.unshift.apply(lines, legendLines);
     const base = String(originalName || type).replace(/\.[^.]+$/, '');
@@ -871,6 +872,26 @@ function bgRenderMonths() {
     tbl.innerHTML = '<thead><tr><th>Month</th><th class="text-right">OW Target</th><th class="text-right">Counter Target</th><th class="text-right">Total</th><th>Status</th><th>Action</th></tr></thead>' + body + '</tbody>';
 }
 
+/** Smaller copy of the budget for saving online: amounts rounded to 2 decimals, zero / empty entries of the locked-month snapshots left out. */
+function mtSlimBudget(b) {
+    const r2 = v => Math.round(v * 100) / 100;
+    const rnd = v => Array.isArray(v) ? v.map(rnd) : (typeof v === 'number' ? r2(v) : (v && typeof v === 'object' ? Object.keys(v).reduce((o, k) => { o[k] = rnd(v[k]); return o; }, {}) : v));
+    const out = JSON.parse(JSON.stringify(b));
+    out.targets = rnd(out.targets || {});
+    Object.keys(out.locks || {}).forEach(m => {
+        const l = out.locks[m];
+        l.targets = rnd(l.targets || {});
+        const raw = rnd(l.raw || {});
+        ['wt', 'br'].forEach(k => Object.keys(raw[k] || {}).forEach(n => Object.keys(raw[k][n]).forEach(x => { if (!raw[k][n][x]) delete raw[k][n][x]; })));
+        Object.keys(raw.noTarget || {}).forEach(n => { if (!raw.noTarget[n].ow && !raw.noTarget[n].counter) delete raw.noTarget[n]; });
+        if (!raw.wtMsg) delete raw.wtMsg;
+        if (!raw.brMsg) delete raw.brMsg;
+        if (!raw.unmapped) delete raw.unmapped;
+        l.raw = raw;
+    });
+    return out;
+}
+
 /** Read the latest saved budget, apply one change, save it back (so two admins never overwrite each other's months). */
 async function bgSave(mutator) {
     let key = getAdminUploadKey(false);
@@ -887,7 +908,7 @@ async function bgSave(mutator) {
         const res = await fetch(`${CLOUD_API}?type=budget`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/octet-stream', 'x-admin-key': key, 'x-file-name': encodeURIComponent('budget.json'), 'x-uploaded-by': encodeURIComponent(displayName(currentUser)) },
-            body: new Blob([JSON.stringify(latest)], { type: 'application/json' })
+            body: new Blob([JSON.stringify(mtSlimBudget(latest))], { type: 'application/json' })
         });
         if (res.status === 401) { sessionStorage.removeItem(CLOUD_KEY_STORAGE); key = getAdminUploadKey(true); if (!key) throw new Error('Invalid Admin Upload Key'); continue; }
         if (!res.ok) { let m = `Server error ${res.status}`; try { m = (await res.json()).error || m; } catch (e) {} throw new Error(m); }

@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#111827">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="overtime.css">
+    <link rel="stylesheet" href="revenue.css">
     <link rel="stylesheet" href="chat.css">
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -152,6 +153,8 @@
                 <button class="btn-action" id="btn-export-excel" data-perm="export">Export Excel</button>
                 <!-- OVERTIME (Supervisor / Manager): opens the data collection form as a popup. Shown after login by overtime.js -->
                 <button class="btn-action" id="btn-overtime" type="button" style="display: none;">Overtime</button>
+                <!-- REVENUE REPORT (users with the Monthly Target access + Admin): popup that builds the Excel revenue report. Shown after login by revenue.js -->
+                <button class="btn-action" id="btn-revenue" type="button" style="display: none;">Revenue Report</button>
                 <!-- ADMIN MENU: everything Admin-only lives here (shown for Admin only, see script at the bottom) -->
                 <div class="admin-menu" id="admin-menu" style="display: none;">
                     <button type="button" class="btn-action admin-menu-btn" id="btn-admin-menu" title="Admin" aria-label="Admin menu" aria-haspopup="true" aria-expanded="false">
@@ -894,6 +897,7 @@
     <script src="app.js"></script>
     <script src="target.js"></script>
     <script src="overtime.js"></script>
+    <script src="revenue.js"></script>
     <script src="chat.js"></script>
 </body>
 </html>

@@ -2811,15 +2811,117 @@ function stripPrivateFromWorkbook(buffer, type) {
     return XLSX.write(out, { type: 'array', bookType: 'xlsx' });
 }
 
-/** Returns the copy of the file that is safe to save online. Throws if it cannot be made safe. */
+/* ==========================================================================
+   SMALLER ONLINE COPY: only the columns the dashboard really reads are saved online
+   (every other column of the original file is left out). Each list below mirrors the
+   column names / fallback positions used by the parsers: [first name, all accepted names, fallback column].
+   Fallback -1 = the dashboard does not use a position for it (column is skipped when the name is not found).
+   ========================================================================== */
+const SLIM_SPECS = {
+    pending: [
+        ['RCPT_NO', ['RCPT_NO', 'JOB_NO', 'JOB NO', 'RCPT NO'], 0], ['USER_NAME', ['USER_NAME', 'NAME', 'CUSTOMER_NAME'], 1],
+        ['HOME_TEL', ['HOME_TEL', 'TEL', 'PHONE'], 2], ['MOBILE_NO', ['MOBILE_NO', 'MOB', 'MOBILE'], 3],
+        ['AREA', ['AREA', 'LOCATION'], 4], ['BRANCH_NAME', ['BRANCH_NAME', 'BRANCH', 'BRANCH NAME'], 9],
+        ['RECEIPT_DT', ['RECEIPT_DT', 'RECEIPT_DATE', 'RECEIPT DT', 'RCVE_DATE'], 22], ['MODEL_CD', ['MODEL_CD', 'MODEL_NO', 'MODEL', 'MODEL NO'], 16],
+        ['BRAND_NAME', ['BRAND_NAME', 'BRAND', 'BRAND NAME'], 15],
+        ['TECHNICIAN_JOB_COMPLETED', ['TECHNICIAN_JOB_COMPLETED', 'ENG_NAME', 'TECHNICIAN', 'TECH_NAME'], 37],
+        ['WARRANTY_TYPE', ['WARRANTY_TYPE', 'WARRANTY', 'WARRANTY TYPE'], 38], ['SERVICE_TYPE', ['SERVICE_TYPE', 'SERVICE TYPE', 'S_TYPE'], 39],
+        ['PEND_REASON', ['PEND_REASON', 'STATUS_NAME', 'PENDING_REASON', 'REASON'], 42],
+        ['CUSTOMER_REMRAK', ['CUSTOMER_REMRAK', 'CUSTOMER_REMARK', 'REMARK', 'REMARKS'], 45],
+        ['RECEPTION_REMARK', ['RECEPTION_REMARK', 'RECEPT_REMARK', 'RCPT_REMARK'], 44], ['TECH_REMARK', ['TECH_REMARK', 'TECHNICIAN_REMARK'], 46],
+        ['TOTAL_AMOUNT', ['TOTAL_AMOUNT', 'TOTAL AMOUNT'], -1],
+        ['PART_STATUS1', ['PART_STATUS1', 'PART_1_STATUS', 'PART1_STATUS'], 59], ['PART_STATUS2', ['PART_STATUS2', 'PART_2_STATUS', 'PART2_STATUS'], 63],
+        ['PART_STATUS3', ['PART_STATUS3', 'PART_3_STATUS', 'PART3_STATUS'], 67], ['PART_STATUS4', ['PART_STATUS4', 'PART_4_STATUS', 'PART4_STATUS'], 71],
+        ['PART_STATUS5', ['PART_STATUS5', 'PART_5_STATUS', 'PART5_STATUS'], 75], ['PART_STATUS6', ['PART_STATUS6', 'PART_6_STATUS', 'PART6_STATUS'], 79],
+        ['PART_STATUS7', ['PART_STATUS7', 'PART_7_STATUS', 'PART7_STATUS'], 83],
+        ['PART_NO1', ['PART_NO1', 'PART_1_NO', 'PART1_NO'], 57], ['PART_NO2', ['PART_NO2', 'PART_2_NO', 'PART2_NO'], 61],
+        ['PART_NO3', ['PART_NO3', 'PART_3_NO', 'PART3_NO'], 65], ['PART_NO4', ['PART_NO4', 'PART_4_NO', 'PART4_NO'], 69],
+        ['PART_NO5', ['PART_NO5', 'PART_5_NO', 'PART5_NO'], 73], ['PART_NO6', ['PART_NO6', 'PART_6_NO', 'PART6_NO'], 77],
+        ['PART_NO7', ['PART_NO7', 'PART_7_NO', 'PART7_NO'], 81]
+    ],
+    registration: [
+        ['RECEIPT_DATE', ['RECEIPT_DATE', 'RECEIPT_DT', 'RECEIPT DT', 'RCVE_DATE'], 0], ['BRAND_NAME', ['BRAND_NAME', 'BRAND', 'BRAND NAME'], 1],
+        ['BRANCH_NAME', ['BRANCH_NAME', 'BRANCH', 'BRANCH NAME'], 2]
+    ],
+    closure: [
+        ['CLOSING_DATE', ['CLOSING_DATE', 'CLOSING_DT', 'CLOSE_DATE'], 0], ['BRAND_NAME', ['BRAND_NAME', 'BRAND', 'BRANCH NAME'], 1],
+        ['BRANCH_NAME', ['BRANCH_NAME', 'BRANCH', 'BRANCH NAME'], 2],
+        ['TECHNICIAN_JOB_COMPLETED', ['TECHNICIAN_JOB_COMPLETED', 'TECHNICIAN_COMPLETED', 'TECHNICIAN_NAME', 'TECHNICIAN'], -1],
+        ['TECH_CODE_JOB_COMPLETED', ['TECH_CODE_JOB_COMPLETED', 'TECH_CODE_COMPLETED', 'TECH_CODE'], -1]
+    ]
+};
+
+/** Which source column feeds each kept column: [{ src, header }]. Same name search + fallback as the dashboard; headers are upper case. */
+function slimPlan(headers, type) {
+    const plan = [], seen = new Set();
+    (SLIM_SPECS[type] || []).forEach(spec => {
+        const idx = getColIndex(headers, spec[1], spec[2]);
+        if (idx < 0) return;
+        const byName = idx < headers.length && spec[1].map(n => n.toUpperCase()).indexOf(headers[idx]) >= 0;
+        const header = byName ? headers[idx] : spec[0];     // found by name: keep the name; found by position: give it the standard name
+        if (seen.has(header)) return;                       // same heading twice: the dashboard reads the first one anyway
+        seen.add(header);
+        plan.push({ src: idx, header: header });
+    });
+    return plan;
+}
+
+function slimText(text, type) {
+    const nl = text.indexOf('\r\n') >= 0 ? '\r\n' : '\n';
+    const lines = text.split(/\r?\n/);
+    if (lines.length < 2) return text;
+    const headers = lines[0].split('\t').map(h => h.trim().toUpperCase());
+    const plan = slimPlan(headers, type);
+    if (!plan.length) return text;
+    const out = [plan.map(p => p.header).join('\t')];
+    for (let i = 1; i < lines.length; i++) {
+        const raw = lines[i].trim();
+        if (!raw) continue;                                  // same rows the dashboard reads (blank lines are skipped there too)
+        const cells = raw.split('\t');
+        out.push(plan.map(p => (p.src < cells.length ? cells[p.src] : '')).join('\t'));
+    }
+    return out.join(nl);
+}
+
+function slimWorkbook(buffer, type) {
+    const wb = XLSX.read(buffer, { type: 'array' });
+    const sheetName = wb.SheetNames[0];
+    const sheet = wb.Sheets[sheetName];
+    if (!sheet || !sheet['!ref']) throw new Error('empty sheet');
+    const range = XLSX.utils.decode_range(sheet['!ref']);
+    const headers = [];
+    for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c: c })];
+        headers.push(String(cell && cell.v !== undefined && cell.v !== null ? cell.v : '').trim().toUpperCase());
+    }
+    const plan = slimPlan(headers, type);
+    if (!plan.length) return null;
+    const ns = {};
+    plan.forEach((p, j) => {
+        ns[XLSX.utils.encode_cell({ r: 0, c: j })] = { t: 's', v: p.header };
+        for (let r = range.s.r + 1; r <= range.e.r; r++) {
+            const cell = sheet[XLSX.utils.encode_cell({ r: r, c: range.s.c + p.src })];
+            if (cell && cell.v !== undefined && cell.v !== null && cell.v !== '') ns[XLSX.utils.encode_cell({ r: r - range.s.r, c: j })] = Object.assign({}, cell);
+        }
+    });
+    ns['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: range.e.r - range.s.r, c: plan.length - 1 } });
+    const out = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(out, ns, sheetName);
+    return XLSX.write(out, { type: 'array', bookType: 'xlsx', compression: true });
+}
+
+/** Returns the smaller copy of the file that is saved online: no customer contact data and only the columns the dashboard reads. */
 async function stripPersonalData(file, type) {
     if (!['pending', 'registration', 'closure'].includes(type)) return file;
     if (/\.(txt|tsv)$/i.test(file.name)) {
-        const clean = stripPrivateFromText(await file.text(), type);
+        const clean = slimText(stripPrivateFromText(await file.text(), type), type);
         return new File([clean], file.name, { type: 'text/plain' });
     }
-    const out = stripPrivateFromWorkbook(await file.arrayBuffer(), type);
-    return new File([out], file.name.replace(/\.[^.]+$/, '') + '.xlsx');
+    const buf = await file.arrayBuffer();
+    const priv = stripPrivateFromWorkbook(buf, type);            // contact columns blanked
+    let out = null;
+    try { out = slimWorkbook(priv, type); } catch (e) { console.warn('Column clean-up skipped:', e); }
+    return new File([out || priv], file.name.replace(/\.[^.]+$/, '') + '.xlsx');
 }
 
 async function saveAdminUploadToCloud(file, type) {
