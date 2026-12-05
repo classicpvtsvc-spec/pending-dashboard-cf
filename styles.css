@@ -2033,3 +2033,36 @@ th.avg-col { color: #fff; background: var(--slate-800); }
 .bg-chip.open { background: var(--green-soft); color: var(--primary-green); }
 .bg-pick { color: var(--primary-green); text-decoration: none; }
 .bg-pick:hover { text-decoration: underline; }
+
+
+/* ==========================================================================
+   Detailed Job Overview: all columns (incl. W-Type and Exp.AMT) fit the table width - no horizontal scrolling.
+   Column widths are percentages; long text wraps inside its cell.
+   ========================================================================== */
+#table-detailed { table-layout: fixed; width: 100%; font-size: 0.74rem; }
+#table-detailed th, #table-detailed td { padding: 0.35rem 0.25rem; white-space: normal; overflow-wrap: anywhere; word-break: normal; }
+#table-detailed th:nth-child(1)  { width: 7.5%; }   /* Job No */
+#table-detailed th:nth-child(2)  { width: 6%; }     /* Branch */
+#table-detailed th:nth-child(3)  { width: 7%; }     /* Area */
+#table-detailed th:nth-child(4)  { width: 3.5%; }   /* Days */
+#table-detailed th:nth-child(5)  { width: 4%; }     /* S-Type */
+#table-detailed th:nth-child(6)  { width: 6%; }     /* W-Type */
+#table-detailed th:nth-child(7)  { width: 8%; }     /* Model */
+#table-detailed th:nth-child(8)  { width: 6%; }     /* Brand */
+#table-detailed th:nth-child(9)  { width: 9.5%; }   /* Technician */
+#table-detailed th:nth-child(10) { width: 11%; }    /* Pend Reason */
+#table-detailed th.p-col         { width: 3.6%; }   /* P1 - P7 */
+#table-detailed th:nth-child(18) { width: 5.5%; }   /* Exp.AMT */
+#table-detailed td.area-col { max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#table-detailed .status-badge { padding: 0.1rem 0.25rem; font-size: 0.62rem; }
+#table-detailed td.amt-col { font-weight: 600; white-space: nowrap; }
+#table-detailed td.amt-green { background: #dcfce7; color: #166534; font-weight: 800; }
+
+/* ---- Age-wise tables (Brand / S-Type / Branch): compact so the added % column fits without sideways scrolling ---- */
+#table-age-brand, #table-age-stype, #table-age-branch { width: 100%; font-size: 0.68rem; }
+#table-age-brand th, #table-age-brand td,
+#table-age-stype th, #table-age-stype td,
+#table-age-branch th, #table-age-branch td { padding: 0.3rem 0.12rem; white-space: nowrap; }
+#table-age-brand th:first-child, #table-age-brand td:first-child,
+#table-age-stype th:first-child, #table-age-stype td:first-child,
+#table-age-branch th:first-child, #table-age-branch td:first-child { white-space: normal; overflow-wrap: anywhere; padding-left: 0.3rem; }

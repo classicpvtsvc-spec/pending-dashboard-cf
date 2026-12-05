@@ -863,6 +863,7 @@ function buildRawDataFromRows(headers, rows) {
         customerRemark: getColIndex(headers, ['CUSTOMER_REMRAK', 'CUSTOMER_REMARK', 'REMARK', 'REMARKS'], 45),
         receptionRemark: getColIndex(headers, ['RECEPTION_REMARK', 'RECEPT_REMARK', 'RCPT_REMARK'], 44),
         techRemark: getColIndex(headers, ['TECH_REMARK', 'TECHNICIAN_REMARK'], 46),
+        totalAmount: getColIndex(headers, ['TOTAL_AMOUNT', 'TOTAL AMOUNT'], -1),   // shown as "Exp.AMT" in Detailed Job Overview
         
         part1Status: getColIndex(headers, ['PART_STATUS1', 'PART_1_STATUS', 'PART1_STATUS'], 59),
         part2Status: getColIndex(headers, ['PART_STATUS2', 'PART_2_STATUS', 'PART2_STATUS'], 63),
@@ -964,6 +965,7 @@ function buildRawDataFromRows(headers, rows) {
             customerRemark: getRowVal(row, colIdx.customerRemark) || '-',
             receptionRemark: getRowVal(row, colIdx.receptionRemark) || '-',
             techRemark: getRowVal(row, colIdx.techRemark) || '-',
+            totalAmount: parseAmount(getRowVal(row, colIdx.totalAmount)),
             partStatusCalc: calculatedPartStatus,
             
             part1: partStatuses[0],
@@ -1015,6 +1017,12 @@ function getColIndex(headers, possibleNames, defaultIdx) {
         if (idx !== -1) return idx;
     }
     return defaultIdx;
+}
+
+/** "1,250.50" / "SAR 300" / "" -> number (0 when empty or not a number) */
+function parseAmount(v) {
+    const n = parseFloat(String(v == null ? '' : v).replace(/,/g, '').replace(/[^0-9.\-]/g, ''));
+    return isFinite(n) ? n : 0;
 }
 
 function getRowVal(row, idx) {
@@ -1209,6 +1217,7 @@ function renderAgeWiseMatrix(groupByKey, tableId) {
     });
 
     const sortedKeys = Object.keys(matrix).sort((a, b) => matrix[b].total - matrix[a].total);
+    const grandTotal = filteredData.length;   // % = this row's total / all pending jobs shown
 
     sortedKeys.forEach(key => {
         const rowData = matrix[key];
@@ -1222,6 +1231,11 @@ function renderAgeWiseMatrix(groupByKey, tableId) {
         });
 
         html += `<td class="text-center bold clickable-cell" style="color:var(--primary-green);" onclick="filterDetailedTable('${groupByKey.toUpperCase()}_TOTAL', '${groupByKey.toUpperCase()}: ${key} (All Ages)', '${key}', true)">${rowData.total}</td>`;
+
+        if (groupByKey !== 'technician') {
+            const pct = grandTotal ? ((rowData.total / grandTotal) * 100).toFixed(1) : 0;
+            html += `<td class="text-center muted">${pct}%</td>`;
+        }
 
         if (groupByKey === 'technician') {
             const safeTech = key.replace(/'/g, "\\'");
@@ -1661,6 +1675,7 @@ function renderDetailedTable(records) {
             <td class="area-col" title="${escapeEmailHtml(r.area || '')}">${escapeEmailHtml(r.area || '')}</td>
             <td class="text-right bold">${r.days}</td>
             <td class="text-center">${r.serviceType || ''}</td>
+            <td class="text-center">${escapeEmailHtml(r.warrantyType || '')}</td>
             <td>${r.model}</td>
             <td>${r.brand}</td>
             <td>${r.technician}</td>
@@ -1672,9 +1687,15 @@ function renderDetailedTable(records) {
             <td class="p-col">${formatPartStatus(r.part5, r.part5No, 5)}</td>
             <td class="p-col">${formatPartStatus(r.part6, r.part6No, 6)}</td>
             <td class="p-col">${formatPartStatus(r.part7, r.part7No, 7)}</td>
+            <td class="text-right amt-col${isChargeableWarranty(r) ? ' amt-green' : ''}">${r.totalAmount ? r.totalAmount.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '-'}</td>
         `;
         tbody.appendChild(tr);
     });
+}
+
+/** Exp.AMT is highlighted green for the chargeable warranty types OW (Out Of Warranty) and CDNAR (Customer Damaged & NAR) */
+function isChargeableWarranty(r) {
+    return r.warrantyType === 'OW' || r.warrantyType === 'CDNAR';
 }
 
 function scrollToDetailedOverview() {
@@ -1777,7 +1798,10 @@ function exportToExcel() {
     const exportData = currentDetailedRecords.map(r => ({
         'JOB NUMBER': r.jobNo || '',
         'BRANCH': r.branch || '',
+        'AREA': r.area || '',
         'DAYS': r.days !== undefined ? r.days : '',
+        'S-TYPE': r.serviceType || '',
+        'W-TYPE': r.warrantyType || '',
         'MODEL': r.model || '',
         'BRAND': r.brand || '',
         'TECHNICIAN': r.technician || '',
@@ -1795,7 +1819,8 @@ function exportToExcel() {
         'P-STATUS6': r.part6 || '',
         'P-NO6': r.part6No || '',
         'P-STATUS7': r.part7 || '',
-        'P-NO7': r.part7No || ''
+        'P-NO7': r.part7No || '',
+        'EXP.AMT': r.totalAmount || 0
     }));
 
     const ws = XLSX.utils.json_to_sheet(exportData);
