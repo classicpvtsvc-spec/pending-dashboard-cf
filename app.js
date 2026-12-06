@@ -64,11 +64,14 @@ const PERM_DEFS = [
     { key: 'dailyCloseTech', label: 'Daily Closing - Tech Wise' },
     { key: 'detailed',       label: 'Detailed Job Overview table' },
     { key: 'monthTarget',    label: 'Monthly Branch Target dashboard' },
-    { key: 'export',         label: 'Export Excel button' }
+    { key: 'export',         label: 'Export Excel button' },
+    { key: 'revenue',        label: 'Revenue Report (Excel download)' },
+    { key: 'email',          label: 'Email (Pending Jobs email + Revenue Report email)' }
 ];
 const PERM_KEYS = PERM_DEFS.map(p => p.key);
 const DAILY_PERM_KEYS = ['graph', 'dailyReg', 'dailyClose', 'dailyRegBrand', 'dailyCloseBrand', 'dailyCloseTech'];
-const DEFAULT_PERMS = PERM_KEYS.filter(k => !DAILY_PERM_KEYS.includes(k));
+const NEW_ACCESS_PERM_KEYS = ['revenue', 'email'];   // Revenue Report / Email: only for users ticked by the Admin
+const DEFAULT_PERMS = PERM_KEYS.filter(k => !DAILY_PERM_KEYS.includes(k) && !NEW_ACCESS_PERM_KEYS.includes(k));
 
 function normalizeUser(u) {
     const role = ['Admin', 'Manager', 'Supervisor'].includes(u.role) ? u.role : 'Supervisor';
@@ -264,6 +267,8 @@ function setupUserSession() {
 
     const emailBtn = document.getElementById('btn-send-email');
     if (emailBtn) emailBtn.style.display = currentUser.role === 'Admin' ? 'inline-flex' : 'none';
+    const emailTop = document.getElementById('btn-email-top');   // top bar Email for non-Admin users who have the Email access
+    if (emailTop) emailTop.style.display = (currentUser.role !== 'Admin' && hasPerm('email')) ? '' : 'none';
 
     if (currentUser.role === 'Admin') {
         userMgmtBtn.style.display = 'inline-flex';
@@ -2392,8 +2397,8 @@ function escapeEmailHtml(str) {
  * Step 1: validate + show the confirmation popup.
  */
 function handleSendEmailClick() {
-    if (!currentUser || currentUser.role !== 'Admin') {
-        alert('Only Admin users can send the pending jobs email.');
+    if (!currentUser || !hasPerm('email')) {
+        alert('You do not have access to send the pending jobs email.');
         return;
     }
     if (!filteredData || filteredData.length === 0) {
@@ -2700,7 +2705,7 @@ async function loadCloudData() {
         if (!res.ok) return false;
         const info = await res.json();
         const isAdmin = currentUser && currentUser.role === 'Admin';
-        const types = ['pending'].concat(canViewDaily() ? ['registration', 'closure'] : [], hasPerm('monthTarget') ? ['repair', 'counter'] : []);
+        const types = ['pending'].concat(canViewDaily() ? ['registration', 'closure'] : [], (hasPerm('monthTarget') || hasPerm('revenue')) ? ['repair', 'counter'] : []);
         let pendingLoaded = false;
 
         // Monthly budget targets + locked months (loaded first, so the right month is selected when the data arrives)
