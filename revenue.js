@@ -678,7 +678,9 @@
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
     const user = () => (typeof currentUser !== 'undefined' ? currentUser : null);
-    const allowed = () => { try { return !!user() && (user().role === 'Admin' || user().role === 'Manager') && typeof hasPerm === 'function' && hasPerm('monthTarget'); } catch (e) { return false; } };
+    const isAdminUser = () => !!user() && user().role === 'Admin';
+    const allowed = () => { try { return !!user() && typeof hasPerm === 'function' && hasPerm('revenue'); } catch (e) { return false; } };
+    const canEmail = () => { try { return !!user() && typeof hasPerm === 'function' && hasPerm('email'); } catch (e) { return false; } };
     const curRows = () => ({
         repair: (typeof repairRows !== 'undefined' && repairRows) || [],
         counter: (typeof counterRows !== 'undefined' && counterRows) || []
@@ -849,7 +851,7 @@
             </div>
             <div class="rv-actions">
                 <button type="button" class="ot-btn primary" id="rv-go">Generate Excel Report</button>
-                <button type="button" class="ot-btn" id="rv-email">✉ Email</button>
+                ${canEmail() ? '<button type="button" class="ot-btn" id="rv-email">✉ Email</button>' : ''}
                 <span class="rv-msg" id="rv-msg"></span>
             </div>`;
         $('rv-month').addEventListener('change', e => {
@@ -866,7 +868,7 @@
         $('rv-prev-repair').addEventListener('change', e => attach('repair', e.target.files[0]));
         $('rv-prev-counter').addEventListener('change', e => attach('counter', e.target.files[0]));
         $('rv-go').addEventListener('click', () => produce(false));
-        $('rv-email').addEventListener('click', () => produce(true));
+        if ($('rv-email')) $('rv-email').addEventListener('click', () => produce(true));
         refreshGo();
     }
 
@@ -897,7 +899,7 @@
     /** Builds the report (and, for the e-mail, the pictures) and either downloads the Excel file or creates the Outlook draft. */
     async function produce(asEmail) {
         const msg = $('rv-msg');
-        if (!st.ym || !eff('repair') || !eff('counter')) return;
+        if (!st.ym || !eff('repair') || !eff('counter') || (asEmail && !canEmail())) return;
         st.busy = true; refreshGo(); msg.className = 'rv-msg'; msg.textContent = asEmail ? 'Creating the email...' : 'Preparing the Excel file...';
         try {
             await new Promise(r => setTimeout(r, 30));                    // let the message paint
@@ -980,14 +982,17 @@
     api.buildEmail = buildEmail;
 
     function syncButton() {
-        const b = $('btn-revenue');
-        if (b) b.style.display = allowed() ? '' : 'none';
+        const b = $('btn-revenue'), a = $('btn-revenue-admin');
+        if (b) b.style.display = allowed() && !isAdminUser() ? '' : 'none';   // top bar: other users; Admin uses the Admin menu
+        if (a) a.style.display = allowed() && isAdminUser() ? '' : 'none';
         if (!user()) closeRevenue();
     }
 
     function init() {
         const b = $('btn-revenue');
         if (b) b.addEventListener('click', openRevenue);
+        const ab = $('btn-revenue-admin');
+        if (ab) ab.addEventListener('click', openRevenue);
         syncButton();
         const app = $('app-container');
         if (app) new MutationObserver(syncButton).observe(app, { attributes: true, attributeFilter: ['style'] });
