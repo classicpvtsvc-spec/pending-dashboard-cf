@@ -5,7 +5,7 @@
  *  Current month  : the Repair Revenue + Counter Sale data that is already saved online for the Monthly Target dashboard.
  *  Previous year  : the user attaches the same-month Repair Revenue and Counter Sale files in the popup (used in this browser only, never uploaded).
  *  Result         : one Excel file with the sheets  BRANCH WISE DAILY, BRAND WISE DAILY, DAILY SALES&COLL, DAILY PARTS SALE DATA,
- *                   REPAIR REVENUE, Counter Sale Report, lookup  (the summary sheets use live Excel formulas over the two data sheets).
+ *                   REPAIR REVENUE, Counter Sale Report, lookup  (Branch / Brand / Parts sheets use live Excel formulas over the two data sheets; DAILY SALES&COLL holds the values only).
  *
  *  Rule: Counter Sale credit lines (minus value) that carry an invoice date BEFORE the report month are counted on the 1st day of the month.
  *
@@ -26,12 +26,10 @@
         [9348, 'Madinah'], [9353, 'Taif'], [9540, 'Riyadh'], [9550, 'Qassim'], [9740, 'Khobar'], [9741, 'Hassa'], [9743, 'Al Kharj'],
         [9745, 'Khobar'], [9742, 'Khobar']
     ];
-    const BRAND_LOOKUP = [    // Brand Code, Brand Name, Lookup (group used by the Brand wise sheets)
-        [1, 'LG', 'LG'], [2, 'LAKES ', 'Others'], [3, 'TANGO ', 'Others'], [17, 'Philips', 'Others'], [18, 'Others', 'Others'],
-        [19, 'GALANZ ', 'Others'], [20, 'TANNUR', 'Others'], [21, 'MAGIC ', 'Others'], [22, 'AQUARIA', 'Others'], [23, 'SMEG', 'Others'],
-        [24, 'COWAY', 'Others'], [25, 'TOOLS', 'Others'], [26, 'OCEAN', 'Others'], [27, 'CENTURY', 'Others'], [28, 'AUX', 'AUX'],
-        [29, 'EDDY', 'Others'], [30, 'TCL', 'Others'], [31, 'RHEEM', 'RHEEM'], [32, 'HISENSE', 'HISENSE'], [33, 'Samsung', 'SAMSUNG'],
-        [34, 'Xiaomi', 'XIAOMI']
+    const BRAND_LOOKUP = [    // Brand Code, Brand Name (any other code is "Others")
+        [1, 'LG'], [2, 'Others'], [3, 'Others'], [17, 'Others'], [18, 'Others'], [19, 'Others'], [20, 'Others'], [21, 'Others'],
+        [22, 'Others'], [23, 'Others'], [24, 'Others'], [25, 'Others'], [26, 'Others'], [27, 'Others'], [28, 'AUX'], [29, 'Others'],
+        [30, 'Others'], [31, 'RHEEM'], [32, 'HISENSE'], [33, 'SAMSUNG'], [34, 'XIAOMI']
     ];
     const WARRANTY_LOOKUP = [ // Warranty code, Warranty type, Sales category (-> "Warranty" column), Main category (-> "INCO" column)
         ['AW', 'Aux Warranty', 'Bank-T', 'COLL'], ['v', 'Customer Damaged & NAR', 'OW', 'COLL'], ['K', 'Dealer Warranty', 'SVC-W', 'S&C'],
@@ -45,7 +43,9 @@
     const BRAND_ROWS = ['LG', 'SAMSUNG', 'HISENSE', 'AUX', 'RHEEM', 'XIAOMI', 'Others'];
 
     const branchByCode = {}; BRANCH_LOOKUP.forEach(b => { branchByCode[String(b[0])] = b[1]; });
-    const brandByCode = {};  BRAND_LOOKUP.forEach(b => { brandByCode[String(b[0])] = { name: b[1], group: b[2] }; });
+    const brandByCode = {};  BRAND_LOOKUP.forEach(b => { brandByCode[String(b[0])] = { name: b[1], group: b[1] }; });
+    /** Brand name of a BRAND_CD: the table above; a code that is not listed is counted under Others; no code = no brand. */
+    const brandOf = v => (v === undefined || v === null || String(v).trim() === '') ? null : (brandByCode[String(v).trim()] || { name: 'Others', group: 'Others' });
     const warrByCode = {};   WARRANTY_LOOKUP.forEach(w => { warrByCode[w[0].toUpperCase()] = { type: w[1], cat: w[2], main: w[3] }; });
 
     /* ==========================================================================
@@ -72,7 +72,7 @@
         (rows || []).forEach(r => {
             if (!r || !r.date || monthOf(r.date) !== ym) return;
             const w = warrByCode[String(r.w || '').toUpperCase()] || null;
-            const br = r.b !== undefined && r.b !== null && r.b !== '' ? brandByCode[String(r.b)] : null;
+            const br = brandOf(r.b);
             out.push({
                 date: r.date, amt: +r.amt || 0, code: String(r.code), brCode: r.b == null ? '' : String(r.b), wcode: r.w || '',
                 wtype: r.wt || (w ? w.type : ''),
@@ -94,7 +94,7 @@
             let date = r.date;
             if (r.date < first && (+r.amt || 0) < 0) { date = first; creditN++; creditAmt += +r.amt; }
             else if (monthOf(r.date) !== ym) return;
-            const br = r.b !== undefined && r.b !== null && r.b !== '' ? brandByCode[String(r.b)] : null;
+            const br = brandOf(r.b);
             const amt = +r.amt || 0;
             const cost = r.cost === undefined || r.cost === null ? 0 : +r.cost || 0;
             out.push({
@@ -394,86 +394,66 @@
         dailyKeySheet('BRANCH WISE DAILY', 'Branch wise Daily Sales & Collection ', BRANCH_ROWS, 'branch');
         dailyKeySheet('BRAND WISE DAILY', 'Brand wise Daily Sales & Collection ', BRAND_ROWS, 'brand');
 
-        /* ---- DAILY SALES&COLL ---- */
+        /* ---- DAILY SALES&COLL (values only, current year, only the dates up to the report date; same look as BRANCH WISE DAILY) ---- */
         {
-            const ws = book.addSheet('DAILY SALES&COLL', { grid: true, freeze: 'C9', widths: { A: 3, B: 11, C: 13.9, D: 15.7, E: 15.7, F: 15.7, G: 15.7, H: 15.7, I: 15.7, J: 9, K: 15.7, L: 9 } });
-            ws.heights[2] = 24; ws.heights[6] = 20; ws.heights[7] = 20; ws.heights[8] = 24.75;
-            for (let r = 2; r <= 5; r++) for (let c = 3; c <= 12; c++) ws.style(r, c, T(28));
-            ws.set(2, 3, 'All Regions Daily Sales & Collection ', T(28)); ws.merge('C2:H5');
-            ws.set(2, 9, 'Increase/(Decrease)', T(28)); ws.merge('I2:L5');
-            const H = (r, c, t, fillC) => ws.set(r, c, t, { font: { sz: 14, b: true, color: C.navy }, fill: fillC, border: bd('thin'), al: { h: 'center', v: 'center', wrap: true } });
-            H(6, 3, 'Date'); H(7, 3, null); ws.merge('C6:C7');
-            H(6, 4, 'Total Sales', C.lightBlue); H(6, 5, null, C.lightBlue); ws.merge('D6:E6');
-            H(6, 6, 'Cash Collection (Inc. VAT)', C.lightBlue); H(6, 7, null, C.lightBlue); ws.merge('F6:G6');
-            H(6, 8, 'Collection Exc. VAT (C.Y.)', C.lightBlue); H(7, 8, null, C.lightBlue); ws.merge('H6:H7');
-            H(6, 9, 'Sales Difference', C.lightBlue); H(6, 10, null, C.lightBlue); ws.merge('I6:J6');
-            H(6, 11, 'Collection Difference', C.lightBlue); H(6, 12, null, C.lightBlue); ws.merge('K6:L6');
-            ['Previous Yr', 'Current Yr', 'Previous Yr', 'Current Yr'].forEach((t, i) => H(7, 4 + i, t, C.lightBlue));
-            ['AMT', '%', 'AMT', '%'].forEach((t, i) => H(7, 9 + i, t, C.lightBlue));
+            const ws = book.addSheet('DAILY SALES&COLL', { grid: true, freeze: 'A5', widths: { A: 16, B: 15, C: 17, D: 17, E: 13, F: 9, G: 13, H: 9 } });
+            ws.heights[1] = 42; ws.heights[2] = 24; ws.heights[3] = 20;
+            ws.set(1, 1, 'All Regions Daily Sales & Collection ', T(20)); for (let c = 2; c <= 4; c++) ws.style(1, c, T(20)); ws.merge('A1:D1');
+            ws.set(1, 5, 'Increase/(Decrease)', T(20)); for (let c = 6; c <= 8; c++) ws.style(1, c, T(20)); ws.merge('E1:H1');
+            ws.set(2, 1, 'Date', hdr(C.lightGreen)); ws.style(3, 1, hdr(C.lightGreen)); ws.merge('A2:A3');
+            ws.set(2, 2, 'Total Sales', hdr(C.lightBlue)); ws.style(3, 2, hdr(C.lightBlue)); ws.merge('B2:B3');
+            ws.set(2, 3, 'Cash Collection (Inc. VAT)', hdr(C.lightBlue)); ws.style(3, 3, hdr(C.lightBlue)); ws.merge('C2:C3');
+            ws.set(2, 4, 'Collection Exc. VAT (C.Y.)', hdr(C.grey)); ws.style(3, 4, hdr(C.grey)); ws.merge('D2:D3');
+            ws.set(2, 5, 'Sales Difference', hdr(C.lightBlue)); ws.style(2, 6, hdr(C.lightBlue)); ws.merge('E2:F2');
+            ws.set(2, 7, 'Collection Difference', hdr(C.lightBlue)); ws.style(2, 8, hdr(C.lightBlue)); ws.merge('G2:H2');
+            ['AMT', '%', 'AMT', '%'].forEach((t, i) => ws.set(3, 5 + i, t, { font: { sz: 12, b: true, color: C.navy }, border: bd('thin'), al: { h: 'center' } }));
 
-            const days = dim(m.y, m.mo), r1 = 9, rN = 8 + days;
+            const days = dim(m.y, m.mo);
+            const repDay = m.curDate.startsWith(m.ym) ? Math.min(+m.curDate.slice(8, 10), days) : days;
+            const dateCell = { font: { sz: 11 }, nf: 'd-mmm', border: bd('thin'), al: { h: 'center' } };
             let tD = 0, tE = 0, tF = 0, tG = 0;
-            const dayRows = [];
-            const repDay = m.curDate.startsWith(m.ym) ? +m.curDate.slice(8, 10) : days;     // like the original sheet: figures only up to the report date (month-to-date, like for like)
-            const dateCell0 = { font: { sz: 12 }, nf: 'd-mmm', border: bd('thin'), al: { h: 'center' } };
-            for (let d = repDay + 1; d <= days; d++) {
-                ws.set(r1 + d - 1, 2, D(serial(`${m.y - 1}-${pad(m.mo)}-${pad(d)}`)), dateCell0);
-                ws.set(r1 + d - 1, 3, D(serial(`${m.ym}-${pad(d)}`)), dateCell0);
-            }
-            for (let d = 1; d <= Math.min(repDay, days); d++) {
-                const cd = `${m.ym}-${pad(d)}`, pd = `${m.y - 1}-${pad(m.mo)}-${pad(d)}`;
+            for (let d = 1; d <= repDay; d++) {
+                const cd = `${m.ym}-${pad(d)}`, pd = `${m.y - 1}-${pad(m.mo)}-${pad(d)}`, r = 4 + d;
                 const Dd = sales(m.prev, pd, null), E = sales(m.cur, cd, null), F = coll(m.prev, pd, null), G = coll(m.cur, cd, null);
                 tD += Dd; tE += E; tF += F; tG += G;
-                dayRows.push({ r: r1 + d - 1, cd: cd, pd: pd, D: Dd, E: E, F: F, G: G });
+                ws.set(r, 1, D(serial(cd)), dateCell);
+                ws.set(r, 2, E, body('#,##0')); ws.set(r, 3, G, body('#,##0')); ws.set(r, 4, G / 1.15, body('#,##0'));
+                ws.set(r, 5, E - Dd, body('#,##0')); ws.set(r, 6, Dd ? (E - Dd) / Dd : 0, body('0%'));
+                ws.set(r, 7, G - F, body('#,##0')); ws.set(r, 8, F ? (G - F) / F : 0, body('0%'));
             }
-            const dateCell = { font: { sz: 12 }, nf: 'd-mmm', border: bd('thin'), al: { h: 'center' } };
-            const redOnNeg = body('0%', 11, C.navy);
-            dayRows.forEach(x => {
-                const r = x.r;
-                ws.set(r, 2, D(serial(x.pd)), dateCell); ws.set(r, 3, D(serial(x.cd)), dateCell);
-                ws.set(r, 4, { f: `SUMIF(${RR}!$F:$F,B${r},${RR}!$L:$L)+SUMIFS(${CS}!$K:$K,${CS}!$G:$G,B${r},${CS}!$H:$H,"<>100")`, v: x.D }, body('#,##0'));
-                ws.set(r, 5, { f: `SUMIF(${RR}!$F:$F,C${r},${RR}!$L:$L)+SUMIFS(${CS}!$K:$K,${CS}!$G:$G,C${r},${CS}!$H:$H,"<>100")`, v: x.E }, body('#,##0'));
-                ws.set(r, 6, { f: `SUMIFS(${RR}!$L:$L,${RR}!$F:$F,B${r},${RR}!$A:$A,"*COLL*")+SUMIFS(${CS}!$K:$K,${CS}!$G:$G,B${r},${CS}!$H:$H,"<>100")`, v: x.F }, body('#,##0'));
-                ws.set(r, 7, { f: `SUMIFS(${RR}!$L:$L,${RR}!$F:$F,C${r},${RR}!$A:$A,"*COLL*")+SUMIFS(${CS}!$K:$K,${CS}!$G:$G,C${r},${CS}!$H:$H,"<>100")`, v: x.G }, body('#,##0'));
-                ws.set(r, 8, { f: `G${r}/1.15`, v: x.G / 1.15 }, body('#,##0'));
-                ws.set(r, 9, { f: `E${r}-D${r}`, v: x.E - x.D }, body('#,##0'));
-                ws.set(r, 10, { f: `IFERROR(I${r}/D${r},0)`, v: x.D ? (x.E - x.D) / x.D : 0 }, redOnNeg);
-                ws.set(r, 11, { f: `G${r}-F${r}`, v: x.G - x.F }, body('#,##0'));
-                ws.set(r, 12, { f: `IFERROR(K${r}/F${r},0)`, v: x.F ? (x.G - x.F) / x.F : 0 }, redOnNeg);
-            });
-            ws.set(8, 2, 'Prvs Date');
-            ws.set(8, 3, 'TOTAL-' + MON[m.mo - 1].toUpperCase(), total('General', 14));
-            [['D', 4, tD], ['E', 5, tE], ['F', 6, tF], ['G', 7, tG], ['H', 8, tG / 1.15]].forEach(a => ws.set(8, a[1], { f: `SUM(${a[0]}${r1}:${a[0]}${rN})`, v: a[2] }, total('#,##0', 14)));
-            ws.set(8, 9, { f: 'E8-D8', v: tE - tD }, total('#,##0', 14));
-            ws.set(8, 10, { f: 'IFERROR(I8/D8,0)', v: tD ? (tE - tD) / tD : 0 }, total('0%', 14));
-            ws.set(8, 11, { f: 'G8-F8', v: tG - tF }, total('#,##0', 14));
-            ws.set(8, 12, { f: 'IFERROR(K8/F8,0)', v: tF ? (tG - tF) / tF : 0 }, total('0%', 14));
-            ws.cf.push(`I8:L${rN}`);
+            ws.set(4, 1, 'TOTAL-' + MON[m.mo - 1].toUpperCase(), total('General'));
+            ws.set(4, 2, tE, total('#,##0')); ws.set(4, 3, tG, total('#,##0')); ws.set(4, 4, tG / 1.15, total('#,##0'));
+            ws.set(4, 5, tE - tD, total('#,##0')); ws.set(4, 6, tD ? (tE - tD) / tD : 0, total('0%'));
+            ws.set(4, 7, tG - tF, total('#,##0')); ws.set(4, 8, tF ? (tG - tF) / tF : 0, total('0%'));
+            ws.cf.push(`E4:H${4 + repDay}`);
         }
 
-        /* ---- DAILY PARTS SALE DATA ---- */
+        /* ---- DAILY PARTS SALE DATA: SAMSUNG and LG side by side, same formulas, brand name picks the values ---- */
         {
-            const ws = book.addSheet('DAILY PARTS SALE DATA', { grid: false, freeze: 'A4', widths: { A: 14, B: 19, C: 14.4, D: 13.6, E: 17.3 } });
-            ws.heights[1] = 27; ws.heights[2] = 32.25;
-            const brand = m.partsBrand;
-            ws.set(1, 1, 'Brand', { font: { sz: 11 }, fill: C.blue1, border: bd('thin'), al: { h: 'center', v: 'center' } });
-            ws.set(1, 2, brand, { font: { sz: 11, b: true }, fill: C.blue1, border: bd('thick'), al: { h: 'center', v: 'center' } });
-            ws.dv.push({ ref: 'B1', list: '"' + BRAND_ROWS.join(',') + '"' });
-            ws.set(2, 1, { f: 'B1', v: brand }, { font: { sz: 22, b: true, color: C.white }, fill: C.title, al: { h: 'right', v: 'center' } });
-            ws.style(2, 2, { fill: C.title }); ws.merge('A2:B2');
-            ws.set(2, 3, 'Daily Parts Sale Data', { font: { sz: 22, color: C.white }, fill: C.title, al: { h: 'left', v: 'center' } });
-            ws.style(2, 4, { fill: C.title }); ws.style(2, 5, { fill: C.title }); ws.merge('C2:E2');
-            ['Date', 'Selling Price', 'Part Cost', 'Profit', 'Margin'].forEach((t, i) => ws.set(3, 1 + i, t, { font: { sz: 11, b: true }, border: bd('thin'), al: { h: 'center' } }));
-            const days = dim(m.y, m.mo);
-            for (let d = 1; d <= days; d++) {
-                const r = 3 + d, cd = `${m.ym}-${pad(d)}`;
-                const sp = partsSum(m.cur, cd, brand, 'amt'), pc = partsSum(m.cur, cd, brand, 'cost');
-                ws.set(r, 1, D(serial(cd)), { font: { sz: 12 }, nf: 'd-mmm', border: bd('thin'), al: { h: 'center' } });
-                ws.set(r, 2, { f: `SUMIFS(${CS}!$K:$K,${CS}!$G:$G,$A${r},${CS}!$C:$C,$B$1,${CS}!$H:$H,"<>100")`, v: sp }, body('#,##0'));
-                ws.set(r, 3, { f: `SUMIFS(${CS}!$L:$L,${CS}!$G:$G,$A${r},${CS}!$C:$C,$B$1,${CS}!$H:$H,"<>100")`, v: pc }, body('#,##0'));
-                ws.set(r, 4, { f: `B${r}-C${r}`, v: sp - pc }, body('#,##0'));
-                ws.set(r, 5, { f: `IF(B${r}=0,"0",D${r}/B${r})`, v: sp === 0 ? '0' : (sp - pc) / sp }, body('0%'));
-            }
+            const ws = book.addSheet('DAILY PARTS SALE DATA', { grid: false, freeze: 'A4', widths: { A: 12, B: 16, C: 13, D: 13, E: 13, F: 3, G: 12, H: 16, I: 13, J: 13, K: 13 } });
+            ws.heights[1] = 36; ws.heights[2] = 32.25;
+            ws.set(1, 1, 'DAILY PARTS SALE DATA', { font: { sz: 26, b: true, color: C.white }, fill: '2E7D32', al: { h: 'center', v: 'center' } });
+            for (let c = 2; c <= 11; c++) ws.style(1, c, { fill: '2E7D32' });
+            ws.merge('A1:K1');
+            const mdays = dim(m.y, m.mo);
+            const days = m.curDate.startsWith(m.ym) ? Math.min(+m.curDate.slice(8, 10), mdays) : mdays;     // only the dates up to the report date
+            m.partsBrands.forEach((brand, k) => {
+                const c0 = 1 + k * 6, L = n => colName(c0 + n);
+                const brandCell = `$${L(0)}$2`;
+                ws.set(2, c0, brand, { font: { sz: 22, b: true, color: C.white }, fill: C.title, al: { h: 'center', v: 'center' } });
+                for (let n = 1; n <= 4; n++) ws.style(2, c0 + n, { fill: C.title });
+                ws.merge(`${L(0)}2:${L(4)}2`);
+                ['Date', 'Selling Price', 'Part Cost', 'Profit', 'Margin'].forEach((t, i) => ws.set(3, c0 + i, t, { font: { sz: 11, b: true }, border: bd('thin'), al: { h: 'center' } }));
+                for (let d = 1; d <= days; d++) {
+                    const r = 3 + d, cd = `${m.ym}-${pad(d)}`;
+                    const sp = partsSum(m.cur, cd, brand, 'amt'), pc = partsSum(m.cur, cd, brand, 'cost');
+                    ws.set(r, c0, D(serial(cd)), { font: { sz: 12 }, nf: 'd-mmm', border: bd('thin'), al: { h: 'center' } });
+                    ws.set(r, c0 + 1, { f: `SUMIFS(${CS}!$K:$K,${CS}!$G:$G,$${L(0)}${r},${CS}!$C:$C,${brandCell},${CS}!$H:$H,"<>100")`, v: sp }, body('#,##0'));
+                    ws.set(r, c0 + 2, { f: `SUMIFS(${CS}!$L:$L,${CS}!$G:$G,$${L(0)}${r},${CS}!$C:$C,${brandCell},${CS}!$H:$H,"<>100")`, v: pc }, body('#,##0'));
+                    ws.set(r, c0 + 3, { f: `${L(1)}${r}-${L(2)}${r}`, v: sp - pc }, body('#,##0'));
+                    ws.set(r, c0 + 4, { f: `IF(${L(1)}${r}=0,"0",${L(3)}${r}/${L(1)}${r})`, v: sp === 0 ? '0' : (sp - pc) / sp }, body('0%'));
+                }
+            });
         }
 
         /* ---- REPAIR REVENUE (data) ---- */
@@ -520,8 +500,8 @@
             const hs = { font: { sz: 11, b: true }, fill: C.lightGreen, al: { h: 'center' } };
             ['Branch CD', 'Branch Name'].forEach((t, i) => ws.set(1, 1 + i, t, hs));
             BRANCH_LOOKUP.forEach((b, i) => { ws.set(2 + i, 1, b[0]); ws.set(2 + i, 2, b[1]); });
-            ['Brand Code', 'Brand Name', 'Lookup'].forEach((t, i) => ws.set(1, 5 + i, t, hs));
-            BRAND_LOOKUP.forEach((b, i) => { ws.set(2 + i, 5, b[0]); ws.set(2 + i, 6, b[1]); ws.set(2 + i, 7, b[2]); });
+            ['Brand Code', 'Brand Name'].forEach((t, i) => ws.set(1, 5 + i, t, hs));
+            BRAND_LOOKUP.forEach((b, i) => { ws.set(2 + i, 5, b[0]); ws.set(2 + i, 6, b[1]); });
             ['WARRANTY_CODE', 'WARRANTY_TYPE', 'Sales Category', 'Main Catogory'].forEach((t, i) => ws.set(1, 10 + i, t, hs));
             WARRANTY_LOOKUP.forEach((w, i) => { ws.set(2 + i, 10, w[0]); ws.set(2 + i, 11, w[1]); ws.set(2 + i, 12, w[2]); ws.set(2 + i, 13, w[3]); });
         }
@@ -533,7 +513,7 @@
        ========================================================================== */
     /**
      * cur / prev: { repair: rows[], counter: rows[] } in the dashboard's row format ({date, code, w, wt, b, amt, cost}).
-     * opt: { ym:'YYYY-MM', curDate:'YYYY-MM-DD', partsBrand }
+     * opt: { ym:'YYYY-MM', curDate:'YYYY-MM-DD' }
      */
     function buildModel(cur, prev, opt) {
         const ym = opt.ym, pym = prevYearMonth(ym);
@@ -550,7 +530,7 @@
         [curRep, prevRep, curC.rows, prevC.rows].forEach(a => a.sort(byDate));
         return {
             ym: ym, y: y, mo: mo, curDate: curDate, prevDate: prevYearDay(curDate),
-            partsBrand: BRAND_ROWS.indexOf(opt.partsBrand) >= 0 ? opt.partsBrand : 'SAMSUNG',
+            partsBrands: ['SAMSUNG', 'LG'],
             curRep: curRep, prevRep: prevRep, curCnt: curC.rows, prevCnt: prevC.rows,
             cur: indexSide(curRep, curC.rows), prev: indexSide(prevRep, prevC.rows),
             creditN: curC.creditN, creditAmt: curC.creditAmt, prevCreditN: prevC.creditN
