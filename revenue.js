@@ -408,19 +408,20 @@
         dailyKeySheet('BRANCH WISE DAILY', 'Branch wise Daily Sales & Collection ', BRANCH_ROWS, 'branch');
         dailyKeySheet('BRAND WISE DAILY', 'Brand wise Daily Sales & Collection ', BRAND_ROWS, 'brand');
 
-        /* ---- DAILY SALES&COLL (values only, current year, only the dates up to the report date; same look as BRANCH WISE DAILY) ---- */
+        /* ---- DAILY SALES&COLL (values only, Previous Yr / Current Yr side by side, only the dates up to the report date; same look as BRANCH WISE DAILY) ---- */
         {
-            const ws = book.addSheet('DAILY SALES&COLL', { grid: true, freeze: 'A5', widths: { A: 16, B: 15, C: 17, D: 17, E: 13, F: 9, G: 13, H: 9 } });
+            const ws = book.addSheet('DAILY SALES&COLL', { grid: true, freeze: 'A5', widths: { A: 16, B: 14, C: 14, D: 15, E: 15, F: 15, G: 13, H: 9, I: 13, J: 9 } });
             ws.heights[1] = 42; ws.heights[2] = 24; ws.heights[3] = 20;
-            ws.set(1, 1, 'All Regions Daily Sales & Collection ', T(20)); for (let c = 2; c <= 4; c++) ws.style(1, c, T(20)); ws.merge('A1:D1');
-            ws.set(1, 5, 'Increase/(Decrease)', T(20)); for (let c = 6; c <= 8; c++) ws.style(1, c, T(20)); ws.merge('E1:H1');
+            ws.set(1, 1, 'All Regions Daily Sales & Collection ', T(20)); for (let c = 2; c <= 6; c++) ws.style(1, c, T(20)); ws.merge('A1:F1');
+            ws.set(1, 7, 'Increase/(Decrease)', T(20)); for (let c = 8; c <= 10; c++) ws.style(1, c, T(20)); ws.merge('G1:J1');
             ws.set(2, 1, 'Date', hdr(C.lightGreen)); ws.style(3, 1, hdr(C.lightGreen)); ws.merge('A2:A3');
-            ws.set(2, 2, 'Total Sales', hdr(C.lightBlue)); ws.style(3, 2, hdr(C.lightBlue)); ws.merge('B2:B3');
-            ws.set(2, 3, 'Cash Collection (Inc. VAT)', hdr(C.lightBlue)); ws.style(3, 3, hdr(C.lightBlue)); ws.merge('C2:C3');
-            ws.set(2, 4, 'Collection Exc. VAT (C.Y.)', hdr(C.grey)); ws.style(3, 4, hdr(C.grey)); ws.merge('D2:D3');
-            ws.set(2, 5, 'Sales Difference', hdr(C.lightBlue)); ws.style(2, 6, hdr(C.lightBlue)); ws.merge('E2:F2');
-            ws.set(2, 7, 'Collection Difference', hdr(C.lightBlue)); ws.style(2, 8, hdr(C.lightBlue)); ws.merge('G2:H2');
-            ['AMT', '%', 'AMT', '%'].forEach((t, i) => ws.set(3, 5 + i, t, { font: { sz: 12, b: true, color: C.navy }, border: bd('thin'), al: { h: 'center' } }));
+            ws.set(2, 2, 'Total Sales', hdr(C.lightBlue)); ws.style(2, 3, hdr(C.lightBlue)); ws.merge('B2:C2');
+            ws.set(2, 4, 'Cash Collection (Inc. VAT)', hdr(C.lightBlue)); ws.style(2, 5, hdr(C.lightBlue)); ws.merge('D2:E2');
+            ws.set(2, 6, 'Collection Exc. VAT (C.Y.)', hdr(C.grey)); ws.style(3, 6, hdr(C.grey)); ws.merge('F2:F3');
+            ws.set(2, 7, 'Sales Difference', hdr(C.lightBlue)); ws.style(2, 8, hdr(C.lightBlue)); ws.merge('G2:H2');
+            ws.set(2, 9, 'Collection Difference', hdr(C.lightBlue)); ws.style(2, 10, hdr(C.lightBlue)); ws.merge('I2:J2');
+            ['Previous Yr', 'Current Yr', 'Previous Yr', 'Current Yr'].forEach((t, i) => ws.set(3, 2 + i, t, { font: { sz: 12, b: true, color: C.navy }, fill: C.lightBlue, border: bd('thin'), al: { h: 'center' } }));
+            ['AMT', '%', 'AMT', '%'].forEach((t, i) => ws.set(3, 7 + i, t, { font: { sz: 12, b: true, color: C.navy }, border: bd('thin'), al: { h: 'center' } }));
 
             const days = dim(m.y, m.mo);
             const repDay = m.curDate.startsWith(m.ym) ? Math.min(+m.curDate.slice(8, 10), days) : days;
@@ -431,15 +432,17 @@
                 const Dd = sales(m.prev, pd, null), E = sales(m.cur, cd, null), F = coll(m.prev, pd, null), G = coll(m.cur, cd, null);
                 tD += Dd; tE += E; tF += F; tG += G;
                 ws.set(r, 1, D(serial(cd)), dateCell);
-                ws.set(r, 2, E, body('#,##0')); ws.set(r, 3, G, body('#,##0')); ws.set(r, 4, G / 1.15, body('#,##0'));
-                ws.set(r, 5, E - Dd, body('#,##0')); ws.set(r, 6, Dd ? (E - Dd) / Dd : 0, body('0%'));
-                ws.set(r, 7, G - F, body('#,##0')); ws.set(r, 8, F ? (G - F) / F : 0, body('0%'));
+                ws.set(r, 2, Dd, body('#,##0')); ws.set(r, 3, E, body('#,##0')); ws.set(r, 4, F, body('#,##0')); ws.set(r, 5, G, body('#,##0'));
+                ws.set(r, 6, G / 1.15, body('#,##0'));
+                ws.set(r, 7, E - Dd, body('#,##0')); ws.set(r, 8, Dd ? (E - Dd) / Dd : 0, body('0%'));
+                ws.set(r, 9, G - F, body('#,##0')); ws.set(r, 10, F ? (G - F) / F : 0, body('0%'));
             }
             ws.set(4, 1, 'TOTAL-' + MON[m.mo - 1].toUpperCase(), total('General'));
-            ws.set(4, 2, tE, total('#,##0')); ws.set(4, 3, tG, total('#,##0')); ws.set(4, 4, tG / 1.15, total('#,##0'));
-            ws.set(4, 5, tE - tD, total('#,##0')); ws.set(4, 6, tD ? (tE - tD) / tD : 0, total('0%'));
-            ws.set(4, 7, tG - tF, total('#,##0')); ws.set(4, 8, tF ? (tG - tF) / tF : 0, total('0%'));
-            ws.cf.push(`E4:H${4 + repDay}`);
+            ws.set(4, 2, tD, total('#,##0')); ws.set(4, 3, tE, total('#,##0')); ws.set(4, 4, tF, total('#,##0')); ws.set(4, 5, tG, total('#,##0'));
+            ws.set(4, 6, tG / 1.15, total('#,##0'));
+            ws.set(4, 7, tE - tD, total('#,##0')); ws.set(4, 8, tD ? (tE - tD) / tD : 0, total('0%'));
+            ws.set(4, 9, tG - tF, total('#,##0')); ws.set(4, 10, tF ? (tG - tF) / tF : 0, total('0%'));
+            ws.cf.push(`G4:J${4 + repDay}`);
         }
 
         /* ---- DAILY PARTS SALE DATA: SAMSUNG and LG side by side, same formulas, brand name picks the values ---- */
