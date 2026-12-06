@@ -21,7 +21,7 @@ const HOST = process.env.HOST || "127.0.0.1";          // Caddy (HTTPS) sits in 
 const ADMIN_KEY = process.env.ADMIN_UPLOAD_KEY || "";
 const APP_DIR = __dirname;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(APP_DIR, "data"));
-const TYPES = ["pending", "registration", "closure", "users", "repair", "counter"];
+const TYPES = ["pending", "registration", "closure", "users", "repair", "counter", "prevrepair", "prevcounter"];
 const MAX_BYTES = 10 * 1024 * 1024;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });

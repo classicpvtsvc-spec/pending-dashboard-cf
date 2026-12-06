@@ -208,7 +208,7 @@
         /** value: number | string | Date-serial via {d:serial} | {f:'formula', v:cached}  ;  style: spec for Styles.get */
         set(r, c, value, style) {
             if (!this.rows.has(r)) this.rows.set(r, new Map());
-            this.rows.get(r).set(c, { v: value, s: this.book.styles.get(style || {}) });
+            this.rows.get(r).set(c, { v: value, s: this.book.styles.get(style || {}), spec: style || {} });
         }
         style(r, c, style) { this.set(r, c, null, style); }
         merge(ref) { this.merges.push(ref); }
@@ -403,6 +403,7 @@
             ws.set(4, 9, { f: 'E4-D4', v: sE - sD }, total('#,##0'));
             ws.set(4, 10, { f: 'IFERROR(I4/D4,0)', v: sD ? (sE - sD) / sD : 0 }, total('0%'));
             ws.cf.push(`G4:J${last}`);
+            ws.pic = [last, 10];
             return ws;
         };
         dailyKeySheet('BRANCH WISE DAILY', 'Branch wise Daily Sales & Collection ', BRANCH_ROWS, 'branch');
@@ -443,6 +444,7 @@
             ws.set(4, 7, tE - tD, total('#,##0')); ws.set(4, 8, tD ? (tE - tD) / tD : 0, total('0%'));
             ws.set(4, 9, tG - tF, total('#,##0')); ws.set(4, 10, tF ? (tG - tF) / tF : 0, total('0%'));
             ws.cf.push(`G4:J${4 + repDay}`);
+            ws.pic = [4 + repDay, 10];
         }
 
         /* ---- DAILY PARTS SALE DATA: SAMSUNG and LG side by side, same formulas, brand name picks the values ---- */
@@ -454,6 +456,7 @@
             ws.merge('A1:K1');
             const mdays = dim(m.y, m.mo);
             const days = m.curDate.startsWith(m.ym) ? Math.min(+m.curDate.slice(8, 10), mdays) : mdays;     // only the dates up to the report date
+            ws.pic = [3 + days, 11];
             m.partsBrands.forEach((brand, k) => {
                 const c0 = 1 + k * 6, L = n => colName(c0 + n);
                 const brandCell = `$${L(0)}$2`;
@@ -556,7 +559,8 @@
 
     async function buildReportBytes(cur, prev, opt) {
         const model = buildModel(cur, prev, opt);
-        return { bytes: await buildBook(model).bytes(), model: model };
+        const book = buildBook(model);
+        return { bytes: await book.bytes(), model: model, book: book };
     }
 
     /** Summary numbers for the on-screen message (same figures as the TOTAL row of the Branch wise sheet). */
@@ -567,7 +571,102 @@
         };
     }
 
-    const api = { buildModel: buildModel, buildReportBytes: buildReportBytes, summarize: summarize, prevYearDay: prevYearDay, prevYearMonth: prevYearMonth, _crc32: crc32 };
+    /* ==========================================================================
+       SHEET -> PICTURE (for the e-mail). Draws the cells of a sheet on a canvas with the same fills, fonts, borders and number formats.
+       ========================================================================== */
+    function fmtCell(v, nf) {
+        if (v === null || v === undefined || v === '') return '';
+        if (typeof v === 'string') return v;
+        if (typeof v !== 'number') return String(v);
+        const dt = () => new Date(Date.UTC(1899, 11, 30) + v * 86400000);
+        switch (nf) {
+            case '#,##0': { const r = Math.round(Math.abs(v)); return (v < 0 && r !== 0 ? '-' : '') + r.toLocaleString('en-US'); }
+            case '0%': { const r = Math.round(v * 100); return r + '%'; }
+            case 'd-mmm': return dt().getUTCDate() + '-' + MON[dt().getUTCMonth()];
+            case 'yyyy': return String(dt().getUTCFullYear());
+            case 'mm-dd-yy': return pad(dt().getUTCMonth() + 1) + '-' + pad(dt().getUTCDate()) + '-' + String(dt().getUTCFullYear()).slice(2);
+            case 'dd-mmm-yy': return pad(dt().getUTCDate()) + '-' + MON[dt().getUTCMonth()] + '-' + String(dt().getUTCFullYear()).slice(2);
+            default: return String(v);
+        }
+    }
+    function cellValue(c) {
+        const v = c.v;
+        if (v && typeof v === 'object') return v.f !== undefined ? v.v : (v.d !== undefined ? v.d : null);
+        return v;
+    }
+    /** Draws rows 1..nRows, columns A..nCols of the sheet and returns { base64, width, height } (PNG, 2x sharp). */
+    function renderSheetPng(ws, nRows, nCols) {
+        const SC = 2, widths = ws.opt.widths || {};
+        const colW = c => Math.round((widths[colName(c)] || 8.43) * 7 + 5);
+        const rowH = r => Math.round((ws.heights[r] || 15) * 96 / 72);
+        const xs = [0], ys = [0];
+        for (let c = 1; c <= nCols; c++) xs.push(xs[c - 1] + colW(c));
+        for (let r = 1; r <= nRows; r++) ys.push(ys[r - 1] + rowH(r));
+        const W = xs[nCols], H = ys[nRows];
+        const cv = document.createElement('canvas');
+        cv.width = W * SC; cv.height = H * SC;
+        const g = cv.getContext('2d');
+        g.scale(SC, SC);
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+        // merged areas: anchor -> rectangle, other cells of a merge are skipped
+        const anchors = {}, covered = new Set();
+        ws.merges.forEach(ref => {
+            const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref);
+            const a = { c1: colNum(m[1]), r1: +m[2], c2: colNum(m[3]), r2: +m[4] };
+            anchors[addr(a.r1, a.c1)] = a;
+            for (let r = a.r1; r <= a.r2; r++) for (let c = a.c1; c <= a.c2; c++) if (!(r === a.r1 && c === a.c1)) covered.add(addr(r, c));
+        });
+        const negRed = new Set();
+        ws.cf.forEach(ref => {
+            const m = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(ref);
+            for (let r = +m[2]; r <= +m[4]; r++) for (let c = colNum(m[1]); c <= colNum(m[3]); c++) negRed.add(addr(r, c));
+        });
+        const cells = [];
+        for (let r = 1; r <= nRows; r++) for (let c = 1; c <= nCols; c++) {
+            const a = addr(r, c);
+            if (covered.has(a)) continue;
+            const cell = ws.rows.get(r) && ws.rows.get(r).get(c);
+            const mg = anchors[a] || { c1: c, r1: r, c2: c, r2: r };
+            if (!cell && !anchors[a]) continue;
+            const spec = (cell && cell.spec) || {};
+            cells.push({ a: a, cell: cell, spec: spec, x: xs[mg.c1 - 1], y: ys[mg.r1 - 1], w: xs[Math.min(mg.c2, nCols)] - xs[mg.c1 - 1], h: ys[Math.min(mg.r2, nRows)] - ys[mg.r1 - 1] });
+        }
+        cells.forEach(k => { if (k.spec.fill) { g.fillStyle = '#' + k.spec.fill; g.fillRect(k.x, k.y, k.w, k.h); } });
+        cells.forEach(k => {
+            if (!k.cell) return;
+            const val = cellValue(k.cell), f = k.spec.font || {}, al = k.spec.al || {};
+            const text = fmtCell(val, k.spec.nf);
+            if (!text) return;
+            const px = (f.sz || 11) * 96 / 72;
+            g.font = `${f.b ? 'bold ' : ''}${px}px Calibri, Carlito, "Segoe UI", Arial, sans-serif`;
+            g.fillStyle = (negRed.has(k.a) && typeof val === 'number' && val < 0) ? '#FF0000' : '#' + (f.color || '000000');
+            g.textBaseline = 'middle';
+            const h = al.h || (typeof val === 'number' ? 'right' : 'left');
+            const maxW = k.w - 6;
+            let lines = [text];
+            if (al.wrap && g.measureText(text).width > maxW) {
+                lines = []; let cur = '';
+                text.split(' ').forEach(wd => { const t = cur ? cur + ' ' + wd : wd; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t; });
+                if (cur) lines.push(cur);
+            }
+            const lh = px * 1.2, top = k.y + k.h / 2 - (lines.length * lh) / 2 + lh / 2;
+            lines.forEach((ln, i) => {
+                let x = k.x + 3; g.textAlign = 'left';
+                if (h === 'center') { x = k.x + k.w / 2; g.textAlign = 'center'; }
+                else if (h === 'right') { x = k.x + k.w - 3; g.textAlign = 'right'; }
+                g.fillText(ln, x, top + i * lh);
+            });
+        });
+        cells.forEach(k => {
+            const b = k.spec.border; if (!b) return;
+            const line = (st, x1, y1, x2, y2) => { if (!st) return; g.lineWidth = st === 'thick' ? 3 : (st === 'medium' ? 2 : 1); g.strokeStyle = '#000'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+            line(b.t, k.x, k.y, k.x + k.w, k.y); line(b.b, k.x, k.y + k.h, k.x + k.w, k.y + k.h);
+            line(b.l, k.x, k.y, k.x, k.y + k.h); line(b.r, k.x + k.w, k.y, k.x + k.w, k.y + k.h);
+        });
+        return { base64: cv.toDataURL('image/png').split(',')[1], width: W, height: H };
+    }
+
+    const api = { buildModel: buildModel, buildReportBytes: buildReportBytes, summarize: summarize, prevYearDay: prevYearDay, prevYearMonth: prevYearMonth, _crc32: crc32, _fmtCell: fmtCell };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof document === 'undefined') return;
     window.RevenueReport = api;
@@ -584,8 +683,11 @@
         repair: (typeof repairRows !== 'undefined' && repairRows) || [],
         counter: (typeof counterRows !== 'undefined' && counterRows) || []
     });
+    const API = (typeof CLOUD_API !== 'undefined' ? CLOUD_API : '/api/data');
+    const KIND_LABEL = { repair: 'Repair Revenue', counter: 'Counter Sale' };
 
-    const st = { ym: '', date: '', prev: { repair: null, counter: null }, busy: false };
+    // prev = file attached in this popup session, saved = previous-year data kept online (until another file replaces it)
+    const st = { ym: '', date: '', prev: { repair: null, counter: null }, saved: { repair: null, counter: null }, savedLoaded: false, busy: false };
 
     function maxDate(rows) { let d = ''; rows.forEach(r => { if (r.date > d) d = r.date; }); return d; }
 
@@ -594,6 +696,67 @@
         const d = [maxDate(c.repair), maxDate(c.counter)].sort().pop();
         st.ym = d ? monthOf(d) : '';
         st.date = d || '';
+    }
+
+    /** The previous-year data that will be used for a file: the one attached now, else the one saved online when it is for the right month. */
+    function eff(kind) {
+        const p = st.prev[kind];
+        if (p) return p.error ? null : p;
+        const s = st.saved[kind];
+        return s && st.ym && s.ym === prevYearMonth(st.ym) ? s : null;
+    }
+
+    /** Only the lines that are needed are kept online: the month's lines (+ Counter credits dated before it); no names, no other columns. */
+    function keepRows(kind, rows, pym) {
+        return rows.filter(r => monthOf(r.date) === pym || (kind === 'counter' && r.amt < 0 && r.date < pym + '-01'))
+                   .map(r => Object.assign({}, r, { wt: '' }));
+    }
+
+    async function loadSaved() {
+        try {
+            if (typeof mtReadTable !== 'function' || typeof mtBuildRows !== 'function') return;
+            const info = await (await fetch(API, { cache: 'no-store' })).json();
+            for (const kind of ['repair', 'counter']) {
+                const meta = info && info['prev' + kind];
+                if (!meta) { st.saved[kind] = null; continue; }
+                const res = await fetch(`${API}?type=prev${kind}`, { cache: 'no-store' });
+                if (!res.ok) { st.saved[kind] = null; continue; }
+                const file = new File([await res.arrayBuffer()], meta.fileName || `prev${kind}.txt`);
+                const rows = mtBuildRows(kind, await mtReadTable(file));
+                const m = /(\d{4}-\d{2})/.exec(meta.fileName || '');
+                st.saved[kind] = { name: meta.fileName, rows: rows, inMonth: rows.length, other: 0, ym: m ? m[1] : '', meta: meta, saved: true };
+            }
+        } catch (e) { console.warn('Saved previous-year data could not be read:', e); }
+        st.savedLoaded = true;
+        if ($('rv-body') && $('rv-modal').style.display !== 'none') render();
+    }
+
+    async function savePrev(kind) {
+        const p = st.prev[kind], pym = prevYearMonth(st.ym);
+        if (!user() || user().role !== 'Admin') return 'Used for this session only (only the Admin can save it online).';
+        if (typeof mtCompactFile !== 'function' || typeof getAdminUploadKey !== 'function') return 'Not saved online.';
+        const rows = keepRows(kind, p.rows, pym);
+        const file = mtCompactFile(kind, rows, `PrevYear_${kind}_${pym}`);
+        let key = getAdminUploadKey(false);
+        if (!key) return 'Not saved online (no Admin Upload Key entered) - used for this session only.';
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const res = await fetch(`${API}?type=prev${kind}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream', 'x-admin-key': key, 'x-file-name': encodeURIComponent(file.name), 'x-uploaded-by': encodeURIComponent(typeof displayName === 'function' ? displayName(user()) : 'Admin') },
+                body: file
+            });
+            if (res.status === 401) {
+                try { sessionStorage.removeItem(typeof CLOUD_KEY_STORAGE !== 'undefined' ? CLOUD_KEY_STORAGE : 'dashboard_admin_upload_key'); } catch (e) { /* ignore */ }
+                key = getAdminUploadKey(true);
+                if (!key) return 'Not saved online (no Admin Upload Key entered) - used for this session only.';
+                continue;
+            }
+            if (!res.ok) { let msg = 'Server error ' + res.status; try { msg = (await res.json()).error || msg; } catch (e) { /* ignore */ } return 'Not saved online: ' + msg; }
+            const out = await res.json();
+            st.saved[kind] = { name: file.name, rows: rows, inMonth: rows.length, other: 0, ym: pym, meta: out.meta, saved: true };
+            return 'Saved online (kept until another file is attached).';
+        }
+        return 'Not saved online.';
     }
 
     function ensureModal() {
@@ -623,8 +786,10 @@
         const m = ensureModal();
         defaults();
         st.prev = { repair: null, counter: null };
+        st.savedLoaded = false;
         render();
         m.style.display = 'flex';
+        loadSaved();
     }
 
     function curInfo() {
@@ -652,10 +817,18 @@
             if (info.noCost) cur += '<div class="rv-note err">⚠ AVG_PRICE is not in the saved Counter Sale file, so Part Cost / Profit in the Daily Parts Sale sheet will be zero. Ask the Admin to upload the Counter Sale file again (Monthly Target upload).</div>';
         }
         const status = k => {
-            const p = st.prev[k];
-            if (!p) return '<span class="rv-st">No file attached</span>';
-            if (p.error) return `<span class="rv-st err">⚠ ${esc(p.error)}</span>`;
-            return `<span class="rv-st ok">✓ ${esc(p.name)} - ${fmt(p.inMonth)} lines in ${esc(monthLabel(pym))}` + (p.other ? ` <span class="rv-dim">(${fmt(p.other)} other-date lines ignored)</span>` : '') + '</span>';
+            const p = st.prev[k], s = st.saved[k];
+            if (p) {
+                if (p.error) return `<span class="rv-st err">⚠ ${esc(p.error)}</span>`;
+                return `<span class="rv-st ok">✓ ${esc(p.name)} - ${fmt(p.inMonth)} lines in ${esc(monthLabel(pym))}` + (p.other ? ` <span class="rv-dim">(${fmt(p.other)} other-date lines ignored)</span>` : '') + '</span>' +
+                       (p.saveNote ? `<span class="rv-st ${/^Saved/.test(p.saveNote) ? 'ok' : ''}">${esc(p.saveNote)}</span>` : '');
+            }
+            if (s && s.ym === pym) {
+                const when = s.meta && s.meta.uploadedAt ? new Date(s.meta.uploadedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+                return `<span class="rv-st ok">✓ Saved online: ${esc(monthLabel(pym))} - ${fmt(s.inMonth)} lines${s.meta && s.meta.uploadedBy ? ' (' + esc(s.meta.uploadedBy) + (when ? ', ' + esc(when) : '') + ')' : ''}</span><span class="rv-st">Attach a file only to replace it.</span>`;
+            }
+            if (s) return `<span class="rv-st err">The saved file is for ${esc(s.ym ? monthLabel(s.ym) : 'another month')}; attach the ${esc(monthLabel(pym))} file.</span>`;
+            return st.savedLoaded ? '<span class="rv-st">No file saved yet - attach the file</span>' : '<span class="rv-st">Checking the saved file...</span>';
         };
         body.innerHTML = `
             <div class="rv-sec">
@@ -667,15 +840,16 @@
                 </div>
             </div>
             <div class="rv-sec">
-                <h4>2. Previous year - same month <b>${esc(pym ? monthLabel(pym) : '')}</b> <span class="rv-dim">(used here only, not uploaded)</span></h4>
+                <h4>2. Previous year - same month <b>${esc(pym ? monthLabel(pym) : '')}</b> <span class="rv-dim">(saved online until another file is attached)</span></h4>
                 <div class="rv-attach">
                     <div class="rv-attach-row"><span class="rv-lbl">Repair Revenue file</span><input type="file" id="rv-prev-repair" accept=".xlsx,.xls,.csv,.txt,.tsv">${status('repair')}</div>
                     <div class="rv-attach-row"><span class="rv-lbl">Counter Sale file</span><input type="file" id="rv-prev-counter" accept=".xlsx,.xls,.csv,.txt,.tsv">${status('counter')}</div>
                 </div>
-                <div class="rv-hint">Same files as the current month: a column heading row with INVOICE_DT, BRANCH_CD, BRAND_CD and WARRANTY_CODE + INVOICE_AMT (Repair) or NET_PRICE + AVG_PRICE (Counter Sale).</div>
+                <div class="rv-hint">Same files as the current month: a column heading row with INVOICE_DT, BRANCH_CD, BRAND_CD and WARRANTY_CODE + INVOICE_AMT (Repair) or NET_PRICE + AVG_PRICE (Counter Sale). Only the date, branch, brand, warranty code, amount and part cost of that month are saved online.</div>
             </div>
             <div class="rv-actions">
                 <button type="button" class="ot-btn primary" id="rv-go">Generate Excel Report</button>
+                <button type="button" class="ot-btn" id="rv-email">✉ Email</button>
                 <span class="rv-msg" id="rv-msg"></span>
             </div>`;
         $('rv-month').addEventListener('change', e => {
@@ -691,13 +865,14 @@
         $('rv-date').addEventListener('change', e => { if (e.target.value) st.date = e.target.value; });
         $('rv-prev-repair').addEventListener('change', e => attach('repair', e.target.files[0]));
         $('rv-prev-counter').addEventListener('change', e => attach('counter', e.target.files[0]));
-        $('rv-go').addEventListener('click', generate);
+        $('rv-go').addEventListener('click', () => produce(false));
+        $('rv-email').addEventListener('click', () => produce(true));
         refreshGo();
     }
 
     function refreshGo() {
-        const info = curInfo(), ok = info.rep.length + info.cnt.length > 0 && st.prev.repair && !st.prev.repair.error && st.prev.counter && !st.prev.counter.error && !st.busy;
-        const b = $('rv-go'); if (b) b.disabled = !ok;
+        const info = curInfo(), ok = info.rep.length + info.cnt.length > 0 && eff('repair') && eff('counter') && !st.busy;
+        ['rv-go', 'rv-email'].forEach(id => { const b = $(id); if (b) b.disabled = !ok; });
     }
 
     async function attach(kind, file) {
@@ -708,39 +883,101 @@
             const rows = mtBuildRows(kind, await mtReadTable(file));
             const inMonth = rows.filter(r => monthOf(r.date) === pym || (kind === 'counter' && r.amt < 0 && r.date < pym + '-01')).length;
             if (!inMonth) throw new Error(`no lines dated ${monthLabel(pym)} were found in this file`);
-            st.prev[kind] = { name: file.name, rows: rows, inMonth: inMonth, other: rows.length - inMonth };
+            st.prev[kind] = { name: file.name, rows: rows, inMonth: inMonth, other: rows.length - inMonth, ym: pym };
+            render();
+            st.prev[kind].saveNote = 'Saving online...';
+            render();
+            try { st.prev[kind].saveNote = await savePrev(kind); } catch (e) { st.prev[kind].saveNote = 'Not saved online: ' + e.message; }
         } catch (err) {
             st.prev[kind] = { name: file.name, error: `${file.name}: ${err.message}` };
         }
-        const keep = { repair: st.prev.repair, counter: st.prev.counter };
         render();
-        st.prev = keep;
     }
 
-    async function generate() {
-        const msg = $('rv-msg'), btn = $('rv-go');
-        if (!st.ym || !st.prev.repair || !st.prev.counter) return;
-        st.busy = true; btn.disabled = true; msg.className = 'rv-msg'; msg.textContent = 'Preparing the Excel file...';
+    /** Builds the report (and, for the e-mail, the pictures) and either downloads the Excel file or creates the Outlook draft. */
+    async function produce(asEmail) {
+        const msg = $('rv-msg');
+        if (!st.ym || !eff('repair') || !eff('counter')) return;
+        st.busy = true; refreshGo(); msg.className = 'rv-msg'; msg.textContent = asEmail ? 'Creating the email...' : 'Preparing the Excel file...';
         try {
             await new Promise(r => setTimeout(r, 30));                    // let the message paint
-            const c = curRows();
-            const res = await buildReportBytes(c, { repair: st.prev.repair.rows, counter: st.prev.counter.rows },
-                { ym: st.ym, curDate: st.date });
-            const name = `Revenue_Report_${MON[+st.ym.slice(5, 7) - 1]}_${st.ym.slice(0, 4)}.xlsx`;
-            const blob = new Blob([res.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob); a.download = name;
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(a.href), 20000);
-            const s = summarize(res.model);
-            msg.className = 'rv-msg ok';
-            msg.textContent = `✓ ${name} downloaded. ${fmtDay(res.model.curDate)}: sales ${fmt(s.curSales)} vs ${fmt(s.prevSales)} (${fmtDay(res.model.prevDate)}).`;
+            const res = await buildReportBytes(curRows(), { repair: eff('repair').rows, counter: eff('counter').rows }, { ym: st.ym, curDate: st.date });
+            if (!asEmail) {
+                const name = `Revenue_Report_${MON[+st.ym.slice(5, 7) - 1]}_${st.ym.slice(0, 4)}.xlsx`;
+                saveBlob(new Blob([res.bytes], { type: XLSX_MIME }), name);
+                const s = summarize(res.model);
+                msg.className = 'rv-msg ok';
+                msg.textContent = `✓ ${name} downloaded. ${fmtDay(res.model.curDate)}: sales ${fmt(s.curSales)} vs ${fmt(s.prevSales)} (${fmtDay(res.model.prevDate)}).`;
+            } else {
+                const eml = buildEmail(res);
+                const fname = eml.attachName.replace(/\.xlsx$/, '') + '.eml';
+                saveBlob(eml.blob, fname);
+                msg.className = 'rv-msg ok';
+                msg.textContent = `✓ Email created (${eml.images} pictures + Excel attached). Open the downloaded file "${fname}": it opens in Outlook, ready to send. Review it and press Send.`;
+            }
         } catch (err) {
             console.error(err);
-            msg.className = 'rv-msg err'; msg.textContent = '⚠ The report could not be created: ' + err.message;
+            msg.className = 'rv-msg err'; msg.textContent = '⚠ The ' + (asEmail ? 'email' : 'report') + ' could not be created: ' + err.message;
         }
         st.busy = false; refreshGo();
     }
+
+    const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    function saveBlob(blob, name) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+
+    /* ==========================================================================
+       E-MAIL (Outlook draft .eml, like the dashboard's Email button): text + the 4 sheets as pictures in the body + the Excel file attached
+       ========================================================================== */
+    const MAIL_TO = '"Mansoor Chemban" <mansoorchemban@classicpvt.com>, "asif sabir" <asifsabir@classicpvt.com>';
+    const MAIL_CC = '"Hani Mumtaz" <hani.mumtaz@classicpvt.com>';
+    const MAIL_SHEETS = ['DAILY SALES&COLL', 'BRANCH WISE DAILY', 'BRAND WISE DAILY', 'DAILY PARTS SALE DATA'];
+    const FULL_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    function buildEmail(res) {
+        const CRLF = '\r\n', stamp = Date.now().toString(16);
+        const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+        const wrap76 = s => s.replace(/(.{76})/g, '$1' + CRLF);
+        const utf8b64 = str => b64(new TextEncoder().encode(str));
+        const m = res.model;
+        const now = new Date();
+        const tag = MON[now.getMonth()].toUpperCase() + '-' + now.getDate();          // e.g. DEC-6 (the day the email is created)
+        const subject = 'Sales and parts Revenue Report_' + tag;
+        const attachName = subject + '.xlsx';
+        const until = m.curDate.slice(8, 10) + '/' + m.curDate.slice(5, 7) + '/' + m.curDate.slice(0, 4);
+
+        const images = MAIL_SHEETS.map(n => {
+            const ws = res.book.sheets.find(x => x.name === n);
+            return renderSheetPng(ws, ws.pic[0], ws.pic[1]);
+        });
+        const font = 'font-family:Cambria,Georgia,serif;font-size:12pt;color:#000000;';
+        const name = typeof displayName === 'function' && user() ? displayName(user()) : '';
+        const html = '<html><head><meta charset="UTF-8"></head><body>' +
+            `<p style="${font}margin:0 0 12px 0;">Dear Mansoor,</p>` +
+            `<p style="${font}margin:0 0 12px 0;">Please find the Daily Sales &amp; Collection Report updated for the month ${FULL_MONTH[m.mo - 1]} (Until ${until})</p>` +
+            images.map((im, i) => `<p style="${font}margin:0 0 14px 0;"><img src="cid:rev-img-${i}@classic" width="${Math.min(im.width, 960)}" style="width:${Math.min(im.width, 960)}px;max-width:100%;height:auto;"></p>`).join('') +
+            `<p style="${font}margin:18px 0 0 0;">Best Regards,${name ? '<br>' + esc(name) : ''}</p>` +
+            '</body></html>';
+
+        const bMixed = '----=_RevMixed_' + stamp, bRel = '----=_RevRel_' + stamp;
+        const lines = [
+            `To: ${MAIL_TO}`, `Cc: ${MAIL_CC}`, `Subject: =?UTF-8?B?${utf8b64(subject)}?=`, 'X-Unsent: 1', 'MIME-Version: 1.0',
+            `Content-Type: multipart/mixed; boundary="${bMixed}"`, '',
+            `--${bMixed}`, `Content-Type: multipart/related; type="text/html"; boundary="${bRel}"`, '',
+            `--${bRel}`, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '', wrap76(utf8b64(html))
+        ];
+        images.forEach((im, i) => lines.push(`--${bRel}`, `Content-Type: image/png; name="${MAIL_SHEETS[i].replace(/[^A-Za-z0-9]+/g, '_')}.png"`, 'Content-Transfer-Encoding: base64',
+            `Content-ID: <rev-img-${i}@classic>`, `Content-Disposition: inline; filename="${MAIL_SHEETS[i].replace(/[^A-Za-z0-9]+/g, '_')}.png"`, '', wrap76(im.base64)));
+        lines.push(`--${bRel}--`, '',
+            `--${bMixed}`, `Content-Type: ${XLSX_MIME}; name="${attachName}"`, 'Content-Transfer-Encoding: base64',
+            `Content-Disposition: attachment; filename="${attachName}"`, '', wrap76(b64(res.bytes)), `--${bMixed}--`, '');
+        return { blob: new Blob([lines.join(CRLF)], { type: 'message/rfc822' }), attachName: attachName, images: images.length, subject: subject };
+    }
+    api.buildEmail = buildEmail;
 
     function syncButton() {
         const b = $('btn-revenue');
