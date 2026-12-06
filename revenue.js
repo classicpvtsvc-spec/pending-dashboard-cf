@@ -44,8 +44,22 @@
 
     const branchByCode = {}; BRANCH_LOOKUP.forEach(b => { branchByCode[String(b[0])] = b[1]; });
     const brandByCode = {};  BRAND_LOOKUP.forEach(b => { brandByCode[String(b[0])] = { name: b[1], group: b[1] }; });
+    /** BRAND_CD as a plain number text: "01", "1.0", " 1 " or a code with hidden characters all become "1". Text that has no digits is returned as it is. */
+    const brandKey = v => {
+        const t = String(v === undefined || v === null ? '' : v).replace(/[\u200B-\u200F\u202A-\u202E\uFEFF\u00A0]/g, ' ').trim();
+        const m = /^\D*(\d+)(?:\.0*)?\D*$/.exec(t);
+        return m ? String(parseInt(m[1], 10)) : t;
+    };
+    const brandByName = {}; BRAND_LOOKUP.forEach(b => { brandByName[b[1].toLowerCase()] = b[1]; });
     /** Brand name of a BRAND_CD: the table above; a code that is not listed is counted under Others; no code = no brand. */
-    const brandOf = v => (v === undefined || v === null || String(v).trim() === '') ? null : (brandByCode[String(v).trim()] || { name: 'Others', group: 'Others' });
+    const brandOf = v => {
+        const k = brandKey(v);
+        if (k === '') return null;
+        const hit = brandByCode[k];
+        if (hit) return hit;
+        const nm = brandByName[k.toLowerCase()];               // the sheet already holds the brand name instead of the code
+        return nm ? { name: nm, group: nm } : { name: 'Others', group: 'Others' };
+    };
     const warrByCode = {};   WARRANTY_LOOKUP.forEach(w => { warrByCode[w[0].toUpperCase()] = { type: w[1], cat: w[2], main: w[3] }; });
 
     /* ==========================================================================
@@ -74,7 +88,7 @@
             const w = warrByCode[String(r.w || '').toUpperCase()] || null;
             const br = brandOf(r.b);
             out.push({
-                date: r.date, amt: +r.amt || 0, code: String(r.code), brCode: r.b == null ? '' : String(r.b), wcode: r.w || '',
+                date: r.date, amt: +r.amt || 0, code: String(r.code), brCode: r.b == null ? '' : brandKey(r.b), wcode: r.w || '',
                 wtype: r.wt || (w ? w.type : ''),
                 inco: w ? w.main : '', cat: w ? w.cat : '',
                 branch: branchByCode[String(r.code)] || '',
@@ -98,7 +112,7 @@
             const amt = +r.amt || 0;
             const cost = r.cost === undefined || r.cost === null ? 0 : +r.cost || 0;
             out.push({
-                date: date, amt: amt, cost: cost, code: String(r.code), brCode: r.b == null ? '' : String(r.b),
+                date: date, amt: amt, cost: cost, code: String(r.code), brCode: r.b == null ? '' : brandKey(r.b),
                 branch: branchByCode[String(r.code)] || '', brand: br ? br.name : '', group: br ? br.group : '',
                 margin: cost < 0 ? 0 : amt - cost, invDate: r.date
             });
