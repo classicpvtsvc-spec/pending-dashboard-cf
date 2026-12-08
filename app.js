@@ -65,6 +65,7 @@ const PERM_DEFS = [
     { key: 'detailed',       label: 'Detailed Job Overview table' },
     { key: 'monthTarget',    label: 'Monthly Branch Target dashboard' },
     { key: 'export',         label: 'Export Excel button' },
+    { key: 'overtime',       label: 'Overtime (tables, graph and fields)' },
     { key: 'revenue',        label: 'Revenue Report (Excel download)' },
     { key: 'email',          label: 'Email (Pending Jobs email + Revenue Report email)' }
 ];
@@ -72,6 +73,13 @@ const PERM_KEYS = PERM_DEFS.map(p => p.key);
 const DAILY_PERM_KEYS = ['graph', 'dailyReg', 'dailyClose', 'dailyRegBrand', 'dailyCloseBrand', 'dailyCloseTech'];
 const NEW_ACCESS_PERM_KEYS = ['revenue', 'email'];   // Revenue Report / Email: only for users ticked by the Admin
 const DEFAULT_PERMS = PERM_KEYS.filter(k => !DAILY_PERM_KEYS.includes(k) && !NEW_ACCESS_PERM_KEYS.includes(k));
+
+/** Overtime access was added later: a user saved before that keeps Overtime (marker 'otSet' = Overtime was decided by the Admin). */
+function withOvertimeMarker(list) {
+    const p = list.filter(k => PERM_KEYS.includes(k) || k === 'otSet');
+    if (!p.includes('otSet')) { if (!p.includes('overtime')) p.push('overtime'); p.push('otSet'); }
+    return p;
+}
 
 function normalizeUser(u) {
     const role = ['Admin', 'Manager', 'Supervisor'].includes(u.role) ? u.role : 'Supervisor';
@@ -83,7 +91,7 @@ function normalizeUser(u) {
         branch: role === 'Supervisor' ? String(u.branch || '').trim() : 'ALL',
         perms: role === 'Admin'
             ? PERM_KEYS.slice()
-            : (Array.isArray(u.perms) ? u.perms.filter(p => PERM_KEYS.includes(p)) : DEFAULT_PERMS.slice())
+            : (Array.isArray(u.perms) ? withOvertimeMarker(u.perms) : DEFAULT_PERMS.slice())
     };
 }
 USERS = USERS.map(normalizeUser);
@@ -2149,7 +2157,7 @@ function renderPermCheckboxes(selected) {
 }
 
 function getCheckedPerms() {
-    return Array.from(document.querySelectorAll('#um-perm-list input:checked')).map(i => i.value);
+    return Array.from(document.querySelectorAll('#um-perm-list input:checked')).map(i => i.value).concat('otSet');
 }
 
 /** Branch picker only for Supervisor; Admin gets every permission (locked). */
@@ -2212,7 +2220,7 @@ function initUserManagement() {
 
     document.getElementById('um-role').addEventListener('change', () => {
         const role = document.getElementById('um-role').value;
-        if (role !== 'Admin' && getCheckedPerms().length === PERM_KEYS.length) {
+        if (role !== 'Admin' && getCheckedPerms().length - 1 === PERM_KEYS.length) {
             renderPermCheckboxes(DEFAULT_PERMS);   // leaving Admin: back to the standard access
         }
         updateRoleUI();
@@ -2286,7 +2294,7 @@ function renderUserTable() {
     tbody.innerHTML = '';
 
     USERS.forEach((u, idx) => {
-        const accessText = u.role === 'Admin' ? 'All' : `${(u.perms || []).length} / ${PERM_KEYS.length}`;
+        const accessText = u.role === 'Admin' ? 'All' : `${(u.perms || []).filter(p => PERM_KEYS.includes(p)).length} / ${PERM_KEYS.length}`;
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td class="bold">${escapeEmailHtml(u.username)}</td>

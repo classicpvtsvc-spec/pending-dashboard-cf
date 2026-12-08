@@ -33,7 +33,7 @@
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const user = () => (typeof currentUser !== 'undefined' ? currentUser : null);
     const isAdmin = () => !!user() && user().role === 'Admin';
-    const canSubmit = () => !!user() && (user().role === 'Supervisor' || user().role === 'Manager');
+    const canSubmit = () => !!user() && (user().role === 'Supervisor' || user().role === 'Manager') && (typeof hasPerm !== 'function' || hasPerm('overtime'));
     const lc = s => String(s || '').trim().toLowerCase();
     const fmtDate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]}-${MONTHS[+m[2] - 1]}-${m[1]}` : (iso || ''); };
     const fmtNum = (n, d) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 2 : d });
