@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#111827">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="overtime.css">
+    <link rel="stylesheet" href="assess.css">
     <link rel="stylesheet" href="revenue.css">
     <link rel="stylesheet" href="chat.css">
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -155,6 +156,8 @@
                 <button class="btn-action" id="btn-overtime" type="button" style="display: none;">Overtime</button>
                 <!-- REVENUE REPORT (users with the Monthly Target access + Admin): popup that builds the Excel revenue report. Shown after login by revenue.js -->
                 <button class="btn-action" id="btn-revenue" type="button" style="display: none;">Revenue Report</button>
+                <!-- TECH. ASSESSMENT (all users except Admin; Admin uses the Admin menu): popup with the monthly technician assessment. Shown after login by assess.js -->
+                <button class="btn-action" id="btn-assess" type="button" style="display: none;">Tech. Assessment</button>
                 <!-- EMAIL (non-Admin users with the Email access): same pending jobs email as the Admin menu Email -->
                 <button class="btn-action" id="btn-email-top" type="button" style="display: none;" onclick="handleSendEmailClick()">📧 Email</button>
                 <!-- ADMIN MENU: everything Admin-only lives here (shown for Admin only, see script at the bottom) -->
@@ -169,6 +172,7 @@
                         <button type="button" class="admin-item" id="btn-budget-target">🎯 Monthly Budget Target</button>
                         <button type="button" class="admin-item" id="btn-overtime-admin" style="display: none;">🕒 Overtime</button>
                         <button type="button" class="admin-item" id="btn-revenue-admin" style="display: none;">📈 Revenue Report</button>
+                        <button type="button" class="admin-item" id="btn-assess-admin" style="display: none;">🛠 Tech. Assessment</button>
                     </div>
                 </div>
                 <button class="btn-logout" id="btn-logout">Logout</button>
@@ -901,6 +905,7 @@
     <script src="target.js"></script>
     <script src="overtime.js"></script>
     <script src="revenue.js"></script>
+    <script src="assess.js"></script>
     <script src="chat.js"></script>
 </body>
 </html>

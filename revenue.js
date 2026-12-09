@@ -666,7 +666,7 @@
         return { base64: cv.toDataURL('image/png').split(',')[1], width: W, height: H };
     }
 
-    const api = { buildModel: buildModel, buildReportBytes: buildReportBytes, summarize: summarize, prevYearDay: prevYearDay, prevYearMonth: prevYearMonth, _crc32: crc32, _fmtCell: fmtCell };
+    const api = { buildModel: buildModel, buildReportBytes: buildReportBytes, summarize: summarize, prevYearDay: prevYearDay, prevYearMonth: prevYearMonth, _crc32: crc32, _fmtCell: fmtCell, _xl: { Book: Book } };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof document === 'undefined') return;
     window.RevenueReport = api;
