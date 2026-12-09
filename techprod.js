@@ -69,7 +69,8 @@
         });
         const dayW = { ALL: weightOf(datesAll) };
         Object.keys(datesBy).forEach(b => { dayW[b] = weightOf(datesBy[b]); });
-        return { rows: Array.from(rows.values()).map(r => [r.branch, r.name, r.code, r.closed, Math.round(r.labor * 100) / 100, r.pend, r.pp, r.ep, r.pa]), dayW: dayW, hasClosure: C.length > 0 };
+        const last = C.reduce((m, c) => (c.date > m ? c.date : m), '');   // latest closing date of the month
+        return { last: last, rows: Array.from(rows.values()).map(r => [r.branch, r.name, r.code, r.closed, Math.round(r.labor * 100) / 100, r.pend, r.pp, r.ep, r.pa]), dayW: dayW, hasClosure: C.length > 0 };
     }
 
     /* ---------------- who sees what ---------------- */
@@ -113,14 +114,14 @@
             if (!state.storeLoaded) { await loadStore(); }
             const ym = liveMonth(), data = compute(ym);
             if (!data.hasClosure) return;                                   // never replace a stored month with empty data
-            const sig = JSON.stringify([data.rows, data.dayW]);
+            const sig = JSON.stringify([data.rows, data.dayW, data.last]);
             const old = state.store.months[ym];
-            if (sig === state.lastSavedSig || (old && JSON.stringify([old.rows, old.dayW]) === sig)) return;
+            if (sig === state.lastSavedSig || (old && JSON.stringify([old.rows, old.dayW, old.last]) === sig)) return;
             const key = sessionStorage.getItem(CLOUD_KEY_STORAGE);
             if (!key) return;                                               // no prompt: it is saved after the next upload / refresh with the key entered
             let latest = {};
             try { const r = await fetch(`${API()}?type=techprod`, { cache: 'no-store' }); if (r.ok) latest = (JSON.parse(await r.text()).months) || {}; } catch (e) { /* start fresh */ }
-            latest[ym] = { rows: data.rows, dayW: data.dayW, savedAt: new Date().toISOString(), savedBy: typeof displayName === 'function' ? displayName(currentUser) : 'Admin' };
+            latest[ym] = { rows: data.rows, dayW: data.dayW, last: data.last, savedAt: new Date().toISOString(), savedBy: typeof displayName === 'function' ? displayName(currentUser) : 'Admin' };
             const res = await fetch(`${API()}?type=techprod`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/octet-stream', 'x-admin-key': key, 'x-file-name': encodeURIComponent('techprod.json'), 'x-uploaded-by': encodeURIComponent(typeof displayName === 'function' ? displayName(currentUser) : 'Admin') },
@@ -159,10 +160,12 @@
         } else {
             data = state.store.months[state.sel]; fromStore = true;
         }
-        $('tp-month-label').textContent = '- ' + label(state.sel);
-        if (!data) { tbl.innerHTML = ''; $('tp-note').textContent = 'No data stored for ' + label(state.sel) + '.'; $('tp-note').className = 'tp-note warn'; current = null; return; }
+        if (!data) {
+            $('tp-month-label').textContent = '- ' + label(state.sel); tbl.innerHTML = ''; $('tp-note').textContent = 'No data stored for ' + label(state.sel) + '.'; $('tp-note').className = 'tp-note warn'; current = null; return; }
         const v = view(data);
-        current = { ym: state.sel, v: v };
+        const until = data.last ? ' (until ' + data.last.slice(8, 10) + '/' + data.last.slice(5, 7) + '/' + data.last.slice(0, 4) + ')' : '';
+        $('tp-month-label').textContent = '- ' + label(state.sel) + until;
+        current = { ym: state.sel, v: v, until: until };
         if (fromStore) note = 'Saved month data' + (data.savedAt ? ' (stored ' + new Date(data.savedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + '). Pending columns are as stored at that time.' : '.');
         else if (typeof closureHasAmounts !== 'undefined' && !closureHasAmounts && data.hasClosure) note = 'The saved Closure file has no LABOR_AMT column: labor amounts show 0 until the Admin uploads the Closure file again.';
         $('tp-note').textContent = note; $('tp-note').className = 'tp-note' + (note.startsWith('The saved Closure') ? ' warn' : '');
@@ -186,7 +189,7 @@
         if (!current || typeof XLSX === 'undefined') { alert('No data to export.'); return; }
         const v = current.v;
         const head = ['Branch', 'Technician Name(ID)', 'Total Closed Jobs', 'Average close/day', 'Total Labor Amount Collected', 'Total In Hand pending Jobs', 'Parts Pending jobs', 'Pending Except Parts', 'Parts Available jobs'];
-        const aoa = [['TECHNICIANS PRODUCTIVITY - ' + label(current.ym)], [], head];
+        const aoa = [['TECHNICIANS PRODUCTIVITY - ' + label(current.ym) + (current.until || '')], [], head];
         v.rows.forEach(r => aoa.push([r.branch, r.name + (r.code ? ' (' + r.code + ')' : ''), r.closed, r.closed ? Math.round(r.avg * 10) / 10 : '', Math.round(r.labor * 100) / 100, r.pend, r.pp, r.ep, r.pa]));
         aoa.push(['Total', '', v.tot.closed, Math.round(v.tot.avg * 10) / 10, Math.round(v.tot.labor * 100) / 100, v.tot.pend, v.tot.pp, v.tot.ep, v.tot.pa]);
         const ws = XLSX.utils.aoa_to_sheet(aoa);
