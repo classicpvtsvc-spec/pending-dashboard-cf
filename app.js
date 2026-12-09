@@ -193,6 +193,7 @@ let filteredData = [];
 // Admin Specific Datasets
 let registrationData = [];
 let closureData = [];
+let closureHasAmounts = false;   // true when the closure file has the LABOR_AMT column (Technicians Productivity table)
 let activeGraphBrandFilter = new Set();
 let regCloseChartInstance = null;
 
@@ -467,6 +468,12 @@ function buildClosureData(headers, rows) {
     const techIdx = getColIndex(headers, ['TECHNICIAN_JOB_COMPLETED', 'TECHNICIAN_COMPLETED', 'TECHNICIAN_NAME', 'TECHNICIAN'], -1);
     // Technicians are counted by their code (several technicians can share the same name)
     const techCodeIdx = getColIndex(headers, ['TECH_CODE_JOB_COMPLETED', 'TECH_CODE_COMPLETED', 'TECH_CODE'], -1);
+    // Amounts used by the Technicians Productivity table (labor collected, discount, parts amount)
+    const laborIdx = getColIndex(headers, ['LABOR_AMT', 'LABOUR_AMT'], -1);
+    const discIdx = getColIndex(headers, ['DISCOUNT_AMT'], -1);
+    const partAmtIdx = getColIndex(headers, ['PART_AMT'], -1);
+    const toAmt = v => { const n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
+    closureHasAmounts = laborIdx >= 0;
 
     closureData = [];
     rows.forEach(row => {
@@ -481,7 +488,7 @@ function buildClosureData(headers, rows) {
             const branch = getRowVal(row, branchIdx) || 'Unknown';
             const techName = getRowVal(row, techIdx) || 'Unknown';
             const techCode = getRowVal(row, techCodeIdx);
-            closureData.push({ date: formattedDate, brand: brand, branch: branch, tech: techName, techKey: techCode || techName });
+            closureData.push({ date: formattedDate, brand: brand, branch: branch, tech: techName, techKey: techCode || techName, labor: toAmt(getRowVal(row, laborIdx)), disc: toAmt(getRowVal(row, discIdx)), partAmt: toAmt(getRowVal(row, partAmtIdx)) });
         }
     });
 
@@ -641,6 +648,7 @@ function renderAdminDailyAnalytics() {
     renderBrandMatrixTable(branchData.registration, 'table-daily-registration-brand');
     renderBrandMatrixTable(branchData.closure, 'table-daily-closing-brand');
     renderMatrixTable(branchData.closure, 'table-daily-closing-tech', 'Technician', 'techKey', true, 'tech');
+    if (typeof renderTechProductivity === 'function') renderTechProductivity();   // Technicians Productivity table (techprod.js)
 
     renderGraphFilterButtons(branchData);
     renderDailyAnalyticsChart(branchData);
@@ -1661,6 +1669,11 @@ function filterDetailedTable(filterType, label, param = null, shouldScroll = tru
         records = filteredData.filter(r => r.brand === param);
     } else if (filterType === 'BRANCH_TOTAL') {
         records = filteredData.filter(r => r.branch === param);
+    } else if (filterType === 'TECH_PROD') {
+        // Technicians Productivity table: pending jobs of one technician (param = { branch, tech, metric })
+        const b = String(param.branch || '').trim().toLowerCase(), t = String(param.tech || '').trim().toLowerCase();
+        records = filteredData.filter(r => String(r.branch || '').trim().toLowerCase() === b && String(r.technician || '').trim().toLowerCase() === t &&
+            (param.metric === 'PARTS_PEND' ? hasPendingPartStatus(r) : param.metric === 'EXCEPT_PARTS' ? !hasPendingPartStatus(r) : param.metric === 'PARTS_AVAIL' ? hasAvailablePartStatus(r) : true));
     }
 
     records.sort((a, b) => b.days - a.days);
@@ -2860,7 +2873,8 @@ const SLIM_SPECS = {
         ['CLOSING_DATE', ['CLOSING_DATE', 'CLOSING_DT', 'CLOSE_DATE'], 0], ['BRAND_NAME', ['BRAND_NAME', 'BRAND', 'BRANCH NAME'], 1],
         ['BRANCH_NAME', ['BRANCH_NAME', 'BRANCH', 'BRANCH NAME'], 2],
         ['TECHNICIAN_JOB_COMPLETED', ['TECHNICIAN_JOB_COMPLETED', 'TECHNICIAN_COMPLETED', 'TECHNICIAN_NAME', 'TECHNICIAN'], -1],
-        ['TECH_CODE_JOB_COMPLETED', ['TECH_CODE_JOB_COMPLETED', 'TECH_CODE_COMPLETED', 'TECH_CODE'], -1]
+        ['TECH_CODE_JOB_COMPLETED', ['TECH_CODE_JOB_COMPLETED', 'TECH_CODE_COMPLETED', 'TECH_CODE'], -1],
+        ['LABOR_AMT', ['LABOR_AMT', 'LABOUR_AMT'], -1], ['DISCOUNT_AMT', ['DISCOUNT_AMT'], -1], ['PART_AMT', ['PART_AMT'], -1]
     ]
 };
 

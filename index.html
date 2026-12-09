@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="overtime.css">
     <link rel="stylesheet" href="assess.css">
     <link rel="stylesheet" href="notice.css">
+    <link rel="stylesheet" href="techprod.css">
     <link rel="stylesheet" href="revenue.css">
     <link rel="stylesheet" href="chat.css">
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -472,6 +473,28 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- TECHNICIANS PRODUCTIVITY (techprod.js): current month, with month history, Excel export and capture -->
+                <div class="sub-dashboards-three-col perm-group">
+                    <div class="summary-card" data-perm="dailyCloseTech" id="tp-card">
+                        <div class="card-header flex-between">
+                            <h3>TECHNICIANS PRODUCTIVITY <span id="tp-month-label" class="tp-month-label"></span></h3>
+                            <div class="tp-tools" data-html2canvas-ignore="true">
+                                <label for="tp-year">Year</label> <select id="tp-year" class="select-input"></select>
+                                <label for="tp-month">Month</label> <select id="tp-month" class="select-input"></select>
+                                <button type="button" class="btn-action" id="tp-export">Export Excel</button>
+                                <button class="btn-capture-table" onclick="captureTableToClipboard('table-tech-productivity')" title="Capture Image">📷</button>
+                            </div>
+                        </div>
+                        <div id="tp-note" class="tp-note"></div>
+                        <div class="table-wrapper tp-wrapper">
+                            <table id="table-tech-productivity" class="tp-table">
+                                <thead></thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- DETAILED OVERVIEW TABLE -->
@@ -909,6 +932,7 @@
     <script src="revenue.js"></script>
     <script src="assess.js"></script>
     <script src="notice.js"></script>
+    <script src="techprod.js"></script>
     <script src="chat.js"></script>
 </body>
 </html>
