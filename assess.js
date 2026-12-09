@@ -17,7 +17,7 @@
     const FROZEN = 4;                 // first 4 columns stay fixed
     const FZ_W = [92, 74, 190, 84];   // widths (px) of the frozen columns
 
-    const st = { months: {}, ym: '', loaded: false, busy: false, msg: '', msgCls: '' };
+    const st = { months: {}, ym: '', branch: 'ALL', loaded: false, busy: false, msg: '', msgCls: '' };
     const pad = n => String(n).padStart(2, '0');
     const label = ym => MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
     const sortedMonths = () => Object.keys(st.months).sort();
@@ -39,6 +39,10 @@
         if (user() && user().role === 'Supervisor') {
             const b = String(user().branch || '').trim().toLowerCase();
             return m.rows.filter(r => String(r[bi] == null ? '' : r[bi]).trim().toLowerCase() === b);
+        }
+        if (st.branch && st.branch !== 'ALL') {              // Admin / Manager branch filter
+            const sel = st.branch.toLowerCase();
+            return m.rows.filter(r => String(r[bi] == null ? '' : r[bi]).trim().toLowerCase() === sel);
         }
         return m.rows;
     }
@@ -96,10 +100,21 @@
         return Array.from(ys).sort((a, b) => a - b);
     }
 
+    /** Branch names present in a month (for the Admin / Manager filter). */
+    function branchesOf(m) {
+        if (!m) return [];
+        const bi = m.branchCol || 0, set = new Set();
+        m.rows.forEach(r => { const b = String(r[bi] == null ? '' : r[bi]).trim(); if (b) set.add(b); });
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }
+    const canFilterBranch = () => !!user() && (user().role === 'Admin' || user().role === 'Manager');
+
     function render() {
         const body = $('as-body');
         if (!body) return;
         const m = st.months[st.ym];
+        const branches = canFilterBranch() ? branchesOf(m) : [];
+        if (st.branch !== 'ALL' && !branches.some(b => b.toLowerCase() === st.branch.toLowerCase())) st.branch = 'ALL';
         const rows = visibleRows(m);
         const y = +st.ym.slice(0, 4), mo = +st.ym.slice(5, 7);
         const when = m && m.uploadedAt ? new Date(m.uploadedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
@@ -112,6 +127,7 @@
             <div class="as-bar">
                 <label class="as-field"><span>Month</span><select id="as-month">${MONTHS.map((n, i) => `<option value="${i + 1}"${i + 1 === mo ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
                 <label class="as-field"><span>Year</span><select id="as-year">${yearList().map(v => `<option value="${v}"${v === y ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+                ${branches.length ? `<label class="as-field"><span>Branch</span><select id="as-branch"><option value="ALL">All branches</option>${branches.map(b => `<option value="${esc(b)}"${b.toLowerCase() === st.branch.toLowerCase() ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>` : ''}
                 ${isAdmin() ? '<button type="button" class="as-btn primary" id="as-upload">⇪ Upload</button><input type="file" id="as-file" accept=".xlsx,.xls,.csv" style="display:none">' : ''}
                 <button type="button" class="as-btn" id="as-export"${rows.length ? '' : ' disabled'}>⬇ Export Excel</button>
                 <span class="as-msg ${st.msgCls}" id="as-msg">${esc(st.msg)}</span>
@@ -122,6 +138,7 @@
         $('as-month').addEventListener('change', go);
         $('as-year').addEventListener('change', go);
         $('as-export').addEventListener('click', exportExcel);
+        if ($('as-branch')) $('as-branch').addEventListener('change', e => { st.branch = e.target.value; st.msg = ''; render(); });
         if (isAdmin()) {
             $('as-upload').addEventListener('click', () => $('as-file').click());
             $('as-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadFile(f); });
