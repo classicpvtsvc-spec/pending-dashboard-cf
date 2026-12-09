@@ -1,0 +1,57 @@
+/* ==========================================================================
+   PUSH NOTIFICATION MODULE. Only affects elements created by notice.js (#nt-admin-modal, #nt-popup, #btn-notice-admin).
+   ========================================================================== */
+/* ---- the notification users see ---- */
+.nt-popup-overlay { position: fixed; inset: 0; z-index: 2000; background: rgba(11, 18, 32, 0.82); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 2vh 2vw; }
+.nt-popup { background: #fff; border-radius: 18px; width: min(96vw, 1500px); height: 94vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 25px 80px rgba(0, 0, 0, 0.55); border-top: 8px solid var(--primary-green, #16a34a); }
+.nt-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2vh; padding: 2.2vh 2.5vw 1vh; }
+.nt-img-box { flex: 0 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
+.nt-img-box.solo { flex: 1; }
+.nt-img-box img { max-width: 100%; max-height: calc(94vh - 26vh - 10px); object-fit: contain; border-radius: 8px; }
+.nt-img-box.solo img { max-height: calc(94vh - 15vh); }
+.nt-text { width: 100%; text-align: center; font-weight: 800; color: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.22; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.nt-text > span { display: block; width: 100%; }
+.nt-text.only { flex: 1; min-height: 0; }
+.nt-text.sub { flex: 0 0 auto; height: 15vh; font-weight: 700; color: #334155; }
+.nt-foot { flex: 0 0 auto; display: flex; justify-content: center; padding: 1.2vh 0 2.2vh; }
+.nt-ok { font-family: inherit; font-size: 1.4rem; font-weight: 800; letter-spacing: 0.04em; padding: 0.7rem 4.5rem; border: 0; border-radius: 12px; background: var(--primary-green, #16a34a); color: #fff; cursor: pointer; box-shadow: 0 6px 18px rgba(22, 163, 74, 0.4); }
+.nt-ok:hover { filter: brightness(0.93); }
+.nt-count { position: absolute; top: 1.6vh; right: 2.4vw; font-size: 0.8rem; font-weight: 700; color: #64748b; }
+
+/* ---- Admin: PUSH NOTIFICATION editor ---- */
+.nt-admin-overlay { z-index: 1300; }
+.nt-admin-card { max-width: 1100px; width: 97vw; max-height: 94vh; }
+.nt-admin-body { padding: 1rem 1.25rem 1.25rem; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 1rem; align-items: start; }
+@media (max-width: 860px) { .nt-admin-body { grid-template-columns: 1fr; } }
+.nt-sec { border: 1px solid var(--card-border); border-radius: var(--radius-sm); padding: 0.8rem 1rem; background: #fff; }
+.nt-sec h4 { margin: 0 0 0.6rem; font-size: 0.95rem; color: var(--text-dark); }
+.nt-list { display: flex; flex-direction: column; gap: 0.5rem; max-height: 70vh; overflow: auto; }
+.nt-item { display: flex; gap: 0.6rem; align-items: center; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); padding: 0.45rem 0.55rem; background: #fff; }
+.nt-item.off { opacity: 0.6; }
+.nt-item img { width: 54px; height: 54px; object-fit: cover; border-radius: 6px; flex: 0 0 auto; }
+.nt-item .nt-ph { width: 54px; height: 54px; border-radius: 6px; background: var(--green-soft, #dcfce7); display: flex; align-items: center; justify-content: center; font-size: 1.4rem; flex: 0 0 auto; }
+.nt-item .nt-mid { flex: 1; min-width: 0; }
+.nt-item .nt-t { font-weight: 700; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-item .nt-s { font-size: 0.74rem; color: var(--text-muted); }
+.nt-field { display: flex; flex-direction: column; gap: 4px; margin: 0 0 0.7rem; }
+.nt-field > span { font-size: 0.72rem; font-weight: 700; color: var(--slate-600); }
+.nt-field input[type=date], .nt-field select, .nt-field textarea { font-family: inherit; font-size: 0.88rem; padding: 0.45rem 0.6rem; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); box-sizing: border-box; background: #fff; }
+.nt-field textarea { min-height: 84px; resize: vertical; }
+.nt-row { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+.nt-row .nt-field { flex: 1; min-width: 130px; }
+.nt-imgprev { margin-top: 0.4rem; max-width: 100%; max-height: 130px; border-radius: 6px; border: 1px solid var(--slate-300); display: block; }
+.nt-users { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 10px; max-height: 190px; overflow: auto; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); padding: 0.4rem 0.6rem; }
+.nt-users label { font-size: 0.8rem; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.nt-users small { color: var(--text-muted); }
+.nt-btn { font-family: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 0.5rem 1.1rem; border-radius: var(--radius-sm); border: 1px solid var(--slate-300); background: #fff; color: var(--slate-700); }
+.nt-btn:hover { background: var(--slate-100); }
+.nt-btn.primary { background: var(--primary-green); border-color: var(--primary-green); color: #fff; }
+.nt-btn.primary:hover { background: var(--primary-green-hover); }
+.nt-btn.small { padding: 0.25rem 0.65rem; font-size: 0.76rem; }
+.nt-btn.del { color: var(--danger-red); border-color: rgba(220, 38, 38, 0.45); }
+.nt-btn:disabled { opacity: 0.6; cursor: wait; }
+.nt-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-top: 0.4rem; }
+.nt-msg { font-size: 0.82rem; font-weight: 700; }
+.nt-msg.ok { color: var(--primary-green); }
+.nt-msg.err { color: var(--danger-red); }
+.nt-empty { color: var(--text-muted); font-size: 0.85rem; padding: 0.6rem 0; }
