@@ -215,7 +215,9 @@ async function loadRevenueFile(file, type, save) {
 
         if (save) {
             mtMonth = mtActiveMonth();      // a new upload counts for the open (not yet locked) budget month
-            if (currentUser && currentUser.role === 'Admin') saveAdminUploadToCloud(mtCompactFile(type, rows, file.name), type);
+            if (currentUser && currentUser.role === 'Admin') {
+                Promise.resolve(saveAdminUploadToCloud(mtCompactFile(type, rows, file.name), type)).then(() => mtAutoLock());   // lock a finished month automatically
+            }
         }
         renderMonthlyTarget();
         return true;
@@ -964,6 +966,45 @@ function bgLock(month) {
         });
         mtMonth = mtActiveMonth();     // uploads from now on count for the next open month
     });
+}
+
+/* ---- AUTOMATIC LOCK ----
+   A month locks by itself (like the Admin's Lock button) once its data is complete: both the Repair Revenue and the Counter Sale
+   files contain the last day of the month (Fridays count too, they can have revenue), and the month has ended. It runs in the Admin's browser right after an upload. The Admin can still Delete a locked month. */
+function mtMaxDate(rows) { let d = ''; rows.forEach(r => { if (r.date > d) d = r.date; }); return d; }
+function mtMonthComplete(month) {
+    if (!repairRows.length || !counterRows.length) return false;
+    const [Y, M] = month.split('-').map(Number);
+    const dim = new Date(Y, M, 0).getDate();
+    const lastDay = `${month}-${mtPad(dim)}`;
+    return mtTodayKey() >= lastDay && mtMaxDate(repairRows) >= lastDay && mtMaxDate(counterRows) >= lastDay;
+}
+let mtAutoBusy = false;
+async function mtAutoLock() {
+    if (mtAutoBusy || !currentUser || currentUser.role !== 'Admin') return;
+    let key = ''; try { key = sessionStorage.getItem(CLOUD_KEY_STORAGE) || ''; } catch (e) { /* ignore */ }
+    if (!key) return;                                      // no prompts: it needs the Upload Key that was just used for the upload
+    mtAutoBusy = true;
+    try {
+        for (let i = 0; i < 3; i++) {
+            const month = mtActiveMonth();
+            if (!month || budget.locks[month]) break;
+            const targets = mtTargets(month);
+            if (!targets || !mtMonthComplete(month)) break;
+            const raw = mtCollect(month, targets);
+            if (!raw.asOf) break;
+            const snap = { lockedAt: new Date().toISOString(), lockedBy: displayName(currentUser) + ' (auto)', targets: mtRound(targets), raw: mtRound(raw) };
+            await bgSave(latest => {
+                if (latest.locks[month]) throw new Error('already locked');
+                latest.locks[month] = snap;
+                if (!latest.targets[month]) latest.targets[month] = snap.targets;
+            });
+            mtMonth = mtActiveMonth();
+            if (typeof cloudStatusNotice !== 'undefined') { cloudStatusNotice = `🔒 ${mtMonthLabel(month)} budget locked automatically (all days uploaded)`; if (typeof renderLastUpdated === 'function') renderLastUpdated(); setTimeout(() => { cloudStatusNotice = ''; if (typeof renderLastUpdated === 'function') renderLastUpdated(); }, 8000); }
+            renderMonthlyTarget();
+        }
+    } catch (err) { console.warn('Automatic budget lock skipped:', err.message); }
+    mtAutoBusy = false;
 }
 
 function bgDelete(month) {
