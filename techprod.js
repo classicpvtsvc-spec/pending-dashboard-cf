@@ -85,7 +85,7 @@
         const rows = data.rows.filter(r => scope === 'ALL' || lc(r[0]) === scope);
         const w = data.dayW[scope] || (scope === 'ALL' ? data.dayW.ALL : 0) || 0;
         const out = rows.map(r => ({ branch: r[0], name: r[1], code: r[2], closed: r[3], avg: w ? r[3] / w : 0, labor: r[4], pend: r[5], pp: r[6], ep: r[7], pa: r[8] }));
-        out.sort((a, b) => (b.labor - a.labor) || (b.closed - a.closed) || String(a.name).localeCompare(String(b.name)));   // highest labor collected first
+        out.sort((a, b) => (b.avg - a.avg) || (b.labor - a.labor) || String(a.name).localeCompare(String(b.name)));   // highest Average close/day first
         const tot = out.reduce((t, r) => { t.closed += r.closed; t.labor += r.labor; t.pend += r.pend; t.pp += r.pp; t.ep += r.ep; t.pa += r.pa; return t; }, { closed: 0, labor: 0, pend: 0, pp: 0, ep: 0, pa: 0 });
         tot.avg = w ? tot.closed / w : 0;
         return { rows: out, tot: tot };

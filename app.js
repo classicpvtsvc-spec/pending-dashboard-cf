@@ -3034,6 +3034,7 @@ const QUICK_NAV_ITEMS = [
     { perm: 'dailyRegBrand',   label: 'Reg-Brand',      sel: '[data-perm="dailyRegBrand"]' },
     { perm: 'dailyCloseBrand', label: 'Close-Brand',    sel: '[data-perm="dailyCloseBrand"]' },
     { perm: 'dailyCloseTech',  label: 'Close-Tech',     sel: '[data-perm="dailyCloseTech"]' },
+    { perm: 'dailyCloseTech',  label: 'Productivity',   sel: '#tp-card' },
     { perm: 'detailed',        label: 'Detailed Jobs',  sel: '#detailed-section' },
     { perm: 'monthTarget',     label: 'Monthly Target', sel: '#month-target-section' }
 ];
