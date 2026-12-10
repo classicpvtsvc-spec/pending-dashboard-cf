@@ -1,0 +1,32 @@
+/* ==========================================================================
+   TECH. ASSESSMENT MODULE (popup). Only affects elements created by assess.js (#as-modal, #btn-assess, #btn-assess-admin).
+   ========================================================================== */
+.as-overlay { z-index: 1300; padding: 0.5rem; }
+.as-card { width: 99vw; max-width: 2200px; height: 94vh; max-height: 94vh; }
+.as-body { padding: 0.7rem 0.9rem 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; overflow: hidden; flex: 1; min-height: 0; }
+.as-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.8rem; }
+.as-field { display: flex; flex-direction: column; gap: 3px; margin: 0; }
+.as-field > span { font-size: 0.7rem; font-weight: 700; color: var(--slate-600); }
+.as-field select { font-family: inherit; font-size: 0.88rem; padding: 0.4rem 0.55rem; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); min-height: 36px; background: #fff; }
+.as-btn { font-family: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; padding: 0.5rem 1.1rem; border-radius: var(--radius-sm); border: 1px solid var(--slate-300); background: #fff; color: var(--slate-700); min-height: 36px; }
+.as-btn:hover { background: var(--slate-100); }
+.as-btn.primary { background: var(--primary-green); border-color: var(--primary-green); color: #fff; }
+.as-btn.primary:hover { background: var(--primary-green-hover); }
+.as-btn:disabled { opacity: 0.6; cursor: wait; }
+.as-info { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; margin-left: auto; text-align: right; }
+.as-msg { font-size: 0.82rem; font-weight: 700; }
+.as-msg.ok { color: var(--primary-green); }
+.as-msg.err { color: var(--danger-red); }
+.as-empty { padding: 2rem; text-align: center; color: var(--text-muted); font-weight: 600; border: 1px dashed var(--slate-300); border-radius: var(--radius-sm); }
+.as-wrap { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--slate-300); border-radius: var(--radius-sm); background: #fff; }
+.as-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 0.8rem; }
+.as-table th, .as-table td { border-right: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; padding: 0.3rem 0.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #fff; }
+.as-table th { position: sticky; top: 0; z-index: 3; background: #b8d3ef; color: #0f172a; font-weight: 800; text-align: center; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.15; vertical-align: middle; height: 44px; }
+.as-table td.num { text-align: right; }
+.as-table td.ctr { text-align: center; }
+.as-table tbody tr:hover td { background: #f1f5f9; }
+.as-table .fz { position: sticky; z-index: 2; }
+.as-table th.fz { z-index: 5; }
+.as-table .fz-last { border-right: 2px solid #475569; }
+.as-table td.as-hi { background: #c6efce !important; color: #006100; font-weight: 800; }
+#btn-assess { white-space: nowrap; }
