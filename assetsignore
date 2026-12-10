@@ -1,8 +1,0 @@
-worker.js
-wrangler.jsonc
-.assetsignore
-functions
-netlify
-package.json
-netlify.toml
-README.md
