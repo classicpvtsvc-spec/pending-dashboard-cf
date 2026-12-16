@@ -28,10 +28,10 @@
     const state = { sel: '', store: { months: {} }, storeLoaded: false, loading: false, saveTimer: null, lastSavedSig: '' };
 
     /* ---------------- calculation ---------------- */
-    /** Net labor of one closed job: the discount is deducted only when the job has no parts amount (blank / 0). */
+    /** Net labor of one closed job: the discount is deducted only when the job has no parts amount (blank / 0); OTHER_AMT is added for the listed warranty types (set in app.js). */
     function netLabor(c) {
         const labor = +c.labor || 0, disc = +c.disc || 0, part = +c.partAmt || 0;
-        return (disc > 0 && !(part > 0)) ? labor - disc : labor;
+        return ((disc > 0 && !(part > 0)) ? labor - disc : labor) + (+c.other || 0);   // + OTHER_AMT for Out Of / Samsung / Hisense / Xiaomi / AUX warranty
     }
     const weightOf = dates => {
         const list = Array.from(dates);

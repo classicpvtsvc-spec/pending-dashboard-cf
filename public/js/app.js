@@ -472,6 +472,11 @@ function buildClosureData(headers, rows) {
     const laborIdx = getColIndex(headers, ['LABOR_AMT', 'LABOUR_AMT'], -1);
     const discIdx = getColIndex(headers, ['DISCOUNT_AMT'], -1);
     const partAmtIdx = getColIndex(headers, ['PART_AMT'], -1);
+    // OTHER_AMT is added to the labor collected only for these warranty types (WARRANTY_TYPE column)
+    const otherIdx = getColIndex(headers, ['OTHER_AMT'], -1);
+    const warrIdx = getColIndex(headers, ['WARRANTY_TYPE'], -1);
+    const OTHER_AMT_WARRANTIES = ['out of warranty', 'samsung warranty', 'hisense warranty', 'xiaomi warranty', 'aux warranty'];
+    const otherCounts = v => OTHER_AMT_WARRANTIES.indexOf(String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, ' ')) >= 0;
     const toAmt = v => { const n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; };
     closureHasAmounts = laborIdx >= 0;
 
@@ -488,7 +493,7 @@ function buildClosureData(headers, rows) {
             const branch = getRowVal(row, branchIdx) || 'Unknown';
             const techName = getRowVal(row, techIdx) || 'Unknown';
             const techCode = getRowVal(row, techCodeIdx);
-            closureData.push({ date: formattedDate, brand: brand, branch: branch, tech: techName, techKey: techCode || techName, labor: toAmt(getRowVal(row, laborIdx)), disc: toAmt(getRowVal(row, discIdx)), partAmt: toAmt(getRowVal(row, partAmtIdx)) });
+            closureData.push({ date: formattedDate, brand: brand, branch: branch, tech: techName, techKey: techCode || techName, labor: toAmt(getRowVal(row, laborIdx)), disc: toAmt(getRowVal(row, discIdx)), partAmt: toAmt(getRowVal(row, partAmtIdx)), other: (otherIdx >= 0 && warrIdx >= 0 && otherCounts(getRowVal(row, warrIdx))) ? toAmt(getRowVal(row, otherIdx)) : 0 });
         }
     });
 
@@ -2874,7 +2879,8 @@ const SLIM_SPECS = {
         ['BRANCH_NAME', ['BRANCH_NAME', 'BRANCH', 'BRANCH NAME'], 2],
         ['TECHNICIAN_JOB_COMPLETED', ['TECHNICIAN_JOB_COMPLETED', 'TECHNICIAN_COMPLETED', 'TECHNICIAN_NAME', 'TECHNICIAN'], -1],
         ['TECH_CODE_JOB_COMPLETED', ['TECH_CODE_JOB_COMPLETED', 'TECH_CODE_COMPLETED', 'TECH_CODE'], -1],
-        ['LABOR_AMT', ['LABOR_AMT', 'LABOUR_AMT'], -1], ['DISCOUNT_AMT', ['DISCOUNT_AMT'], -1], ['PART_AMT', ['PART_AMT'], -1]
+        ['LABOR_AMT', ['LABOR_AMT', 'LABOUR_AMT'], -1], ['DISCOUNT_AMT', ['DISCOUNT_AMT'], -1], ['PART_AMT', ['PART_AMT'], -1],
+        ['OTHER_AMT', ['OTHER_AMT'], -1], ['WARRANTY_TYPE', ['WARRANTY_TYPE'], -1]
     ]
 };
 
