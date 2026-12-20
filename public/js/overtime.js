@@ -13,7 +13,7 @@
     const API = '/api/overtime';
     const DESIGNATIONS = ['Driver', 'Spare parts', 'Supervisor/PIC', 'Technician', 'Helper'];
     const JOB_TYPES = ['Parts sale', 'Pickup Job', 'Service job', 'Supervision'];
-    const STATUSES = ['Submitted', 'Submitted to HR', 'Rejected', 'Reviewing'];
+    const STATUSES = ['Submitted', 'Submitted to HR', 'Rejected', 'Reviewing', 'Transferred'];
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     /* ---------- OT amount policy ----------
