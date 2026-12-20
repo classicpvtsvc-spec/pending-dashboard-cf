@@ -125,6 +125,9 @@ async function handleData(request, env) {
     const info = await readInfo();
     info[type] = meta;
     await env.DASH_KV.put("meta", JSON.stringify(info));
+    if (type === "notices" && env.CHAT_ROOM) {            // tell everyone who is online right now to look for new Push Notifications (no refresh needed)
+      try { await env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("main")).fetch(new Request("https://chat.internal/notify-notices", { method: "POST" })); } catch (e) { /* the notice is saved anyway; users still get it on their next open */ }
+    }
     return json({ ok: true, meta });
   }
 
@@ -332,6 +335,10 @@ export class ChatRoom extends DurableObject {
   }
 
   async fetch(request) {
+    if (new URL(request.url).pathname === "/notify-notices") {   // internal call from handleData (Admin key already checked): wake every logged-in browser
+      for (const s of this.open()) { const at = s.deserializeAttachment(); if (at && at.u) this.send(s, { t: "notices" }); }   // outgoing messages are free
+      return new Response("ok");
+    }
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
