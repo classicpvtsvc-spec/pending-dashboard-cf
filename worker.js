@@ -175,7 +175,7 @@ async function handleOvertime(request, env) {
  */
 const OT_DESIGNATIONS = ["Driver", "Spare parts", "Supervisor/PIC", "Technician", "Helper"];
 const OT_JOB_TYPES = ["Parts sale", "Pickup Job", "Service job", "Supervision"];
-const OT_STATUSES = ["Submitted", "Submitted to HR", "Rejected", "Reviewing"];
+const OT_STATUSES = ["Submitted", "Submitted to HR", "Rejected", "Reviewing", "Transferred"];
 
 const otBranchKey = b => "ot:b:" + String(b || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
