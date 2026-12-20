@@ -70,6 +70,7 @@
 .ot-badge.st-submitted-to-hr, .ot-status-sel.st-submitted-to-hr { background: #d1fae5; color: #065f46; }
 .ot-badge.st-rejected, .ot-status-sel.st-rejected { background: #fee2e2; color: #991b1b; }
 .ot-badge.st-reviewing, .ot-status-sel.st-reviewing { background: #fef3c7; color: #92400e; }
+.ot-badge.st-transferred, .ot-status-sel.st-transferred { background: #ede9fe; color: #5b21b6; }
 .ot-status-sel { font-family: inherit; font-size: 0.8rem; font-weight: 700; padding: 0.25rem 0.4rem; border-radius: var(--radius-sm); border: 1px solid var(--slate-300); cursor: pointer; }
 
 /* ---- admin toolbar ---- */
