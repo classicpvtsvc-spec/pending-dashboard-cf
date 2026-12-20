@@ -116,22 +116,47 @@
     }
 
     let checkedFor = null, showing = false;
-    async function checkNotices() {
-        if (showing) return;
-        const u = user();
-        if (!u) { checkedFor = null; return; }
-        const uname = u.username;
-        if (checkedFor === uname) return;
-        checkedFor = uname;
-        const items = (await loadItems()).filter(n => due(n, uname));
-        if (!items.length || !user() || user().username !== uname) return;
+    let known = null;                  // id -> updatedAt of every notification already looked at in this session (null = first check not done yet)
+    let selfSaveAt = 0, livePending = false;
+
+    async function showList(uname, items) {
         showing = true;
         for (let i = 0; i < items.length; i++) {
             bumpSeen(uname, items[i].id);
             await showPopup(items[i], items.length > 1 ? `${i + 1} / ${items.length}` : '');
         }
         showing = false;
+        if (livePending) { livePending = false; liveCheck(); }
     }
+    async function checkNotices() {
+        if (showing) return;
+        const u = user();
+        if (!u) { checkedFor = null; known = null; return; }
+        const uname = u.username;
+        if (checkedFor === uname) return;
+        checkedFor = uname;
+        const all = await loadItems();
+        known = {}; all.forEach(n => { known[n.id] = n.updatedAt || ''; });
+        const items = all.filter(n => due(n, uname));
+        if (!items.length || !user() || user().username !== uname) return;
+        await showList(uname, items);
+    }
+
+    /** The Admin published / changed a notification while this dashboard is open: show only what is new or edited (nothing is refreshed). */
+    async function liveCheck() {
+        const u = user();
+        if (!u || known === null) return;                                // not logged in, or the first check on open is still running
+        if (showing) { livePending = true; return; }                     // a popup is open: look again when it is closed
+        if (Date.now() - selfSaveAt < 20000) return;                     // this is the Admin who just saved it
+        const uname = u.username;
+        const all = await loadItems();
+        const fresh = all.filter(n => known[n.id] !== (n.updatedAt || ''));
+        all.forEach(n => { known[n.id] = n.updatedAt || ''; });
+        const items = fresh.filter(n => due(n, uname));
+        if (!items.length || !user() || user().username !== uname || showing) return;
+        await showList(uname, items);
+    }
+    window.addEventListener('dash-notices-changed', liveCheck);
 
     /* ==========================================================================
        ADMIN SIDE: PUSH NOTIFICATION editor
@@ -296,9 +321,11 @@
             const item = { id: st.editId || newId(), text: f.text.trim(), image: st.image || '', start: f.start, end: f.end, perDay: f.perDay, users: st.users.length === all.length ? null : st.users.slice(), active: f.active, updatedAt: new Date().toISOString() };
             const idx = latest.findIndex(x => x.id === item.id);
             if (idx >= 0) latest[idx] = item; else { if (latest.length >= MAX_ITEMS) throw new Error(`Maximum ${MAX_ITEMS} notifications. Delete an old one first.`); latest.push(item); }
+            selfSaveAt = Date.now();
             await saveItems(latest);
+            selfSaveAt = Date.now();
             st.items = latest; st.editId = item.id;
-            st.busy = false; render(); setMsg('✓ Published. Users will see it when they open or refresh the dashboard.', 'ok');
+            st.busy = false; render(); setMsg('✓ Published. Users who have the dashboard open see it now; the others see it when they open it.', 'ok');
         } catch (err) { st.busy = false; setMsg('⚠ ' + err.message, 'err'); const b = $('nt-save'); if (b) b.disabled = false; }
     }
 
@@ -306,7 +333,9 @@
         if (!confirm('Delete this notification?')) return;
         try {
             const latest = (await loadItems()).filter(x => x.id !== id);
+            selfSaveAt = Date.now();
             await saveItems(latest);
+            selfSaveAt = Date.now();
             st.items = latest;
             if (st.editId === id) startNew();
             render(); setMsg('✓ Deleted.', 'ok');
