@@ -313,10 +313,10 @@ function mtCollect(month, targets) {
 
     const feed = (rows, metric) => rows.forEach(r => {
         const name = BRANCH_CODE_MAP[r.code];
-        if (metric === 'counter' && r.amt < 0 && r.date < first) {       // credit of an older invoice date: no day row, only deducted
+        if (metric === 'counter' && r.amt < 0 && r.date < first) {       // credit of an older invoice date: counted (minus) on the 1st day of this month
             if (coveredTo && r.date <= coveredTo) return;
-            if (name && raw.credit[name] !== undefined) {
-                raw.credit[name] += r.amt;
+            if (name && raw.counter[name] !== undefined) {
+                raw.counter[name][0] += r.amt;
                 const k = brandName(r.b);
                 raw.br[name][k] = (raw.br[name][k] || 0) + r.amt;
                 raw.brCredit[name] += r.amt;
@@ -550,7 +550,7 @@ function mtRenderBreakdowns(M) {
     const brRows = raw.brMsg ? null : agg(raw.br);
     const credit = M.names.reduce((s, n) => s + ((raw.brCredit && raw.brCredit[n]) || 0), 0);
     mtBreakdownTable('table-mt-brand', 'mt-brand-note', 'Brand', brRows, raw.brMsg || 'No Counter Sale for this month.',
-        credit ? `Includes credit of <b class="mt-down">-${mtFmt(Math.abs(credit))}</b> (negative Net Price of older invoice dates).` : '');
+        credit ? `Includes credit of <b class="mt-down">-${mtFmt(Math.abs(credit))}</b> (negative Net Price of older invoice dates, counted on day 1).` : '');
 }
 
 function mtRenderBranchTable(M) {
