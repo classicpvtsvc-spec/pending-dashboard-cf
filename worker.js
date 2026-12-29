@@ -11,6 +11,7 @@ import { DurableObject } from "cloudflare:workers";
 // Needs: KV binding DASH_KV (set in wrangler.jsonc) and a Secret named ADMIN_UPLOAD_KEY.
 // Saving a new file under the same key automatically replaces (deletes) the old one.
 
+const LIVE_TYPES = ["pending", "registration", "closure", "repair", "counter", "budget"];   // data types pushed live to open dashboards
 const TYPES = ["pending", "registration", "closure", "users", "repair", "counter", "budget", "prevrepair", "prevcounter", "assess", "notices", "techprod"];
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB (KV allows up to 25 MB per value)
 
@@ -125,6 +126,9 @@ async function handleData(request, env) {
     const info = await readInfo();
     info[type] = meta;
     await env.DASH_KV.put("meta", JSON.stringify(info));
+    if (LIVE_TYPES.includes(type) && env.CHAT_ROOM) {     // new Admin data: tell every open dashboard to reload it (no refresh needed)
+      try { await env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("main")).fetch(new Request("https://chat.internal/notify-data?type=" + type, { method: "POST" })); } catch (e) { /* data is saved anyway; users still get it on their next open */ }
+    }
     if (type === "notices" && env.CHAT_ROOM) {            // tell everyone who is online right now to look for new Push Notifications (no refresh needed)
       try { await env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName("main")).fetch(new Request("https://chat.internal/notify-notices", { method: "POST" })); } catch (e) { /* the notice is saved anyway; users still get it on their next open */ }
     }
@@ -335,7 +339,13 @@ export class ChatRoom extends DurableObject {
   }
 
   async fetch(request) {
-    if (new URL(request.url).pathname === "/notify-notices") {   // internal call from handleData (Admin key already checked): wake every logged-in browser
+    const nu = new URL(request.url);
+    if (nu.pathname === "/notify-data") {                         // internal call from handleData (Admin key already checked)
+      const dt = nu.searchParams.get("type");
+      if (LIVE_TYPES.includes(dt)) for (const s of this.open()) { const at = s.deserializeAttachment(); if (at && at.u) this.send(s, { t: "data", type: dt }); }
+      return new Response("ok");
+    }
+    if (nu.pathname === "/notify-notices") {   // internal call from handleData (Admin key already checked): wake every logged-in browser
       for (const s of this.open()) { const at = s.deserializeAttachment(); if (at && at.u) this.send(s, { t: "notices" }); }   // outgoing messages are free
       return new Response("ok");
     }
