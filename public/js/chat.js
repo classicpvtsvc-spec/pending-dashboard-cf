@@ -81,12 +81,14 @@
     }
 
     function handle(m) {
-        if (m.t === 'notices') {
+        if (m.t === 'data') {
+            try { window.dispatchEvent(new CustomEvent('dash-data-changed', { detail: { type: m.type } })); } catch (e) { /* ignore */ }   // Admin uploaded new data
+        } else if (m.t === 'notices') {
             try { window.dispatchEvent(new CustomEvent('dash-notices-changed')); } catch (e) { /* ignore */ }   // Admin published a Push Notification
         } else if (m.t === 'ready') {
             const reconnected = everReady;
             me = m.me; ready = true; everReady = true; tries = 0;
-            if (reconnected) { try { window.dispatchEvent(new CustomEvent('dash-notices-changed')); } catch (e) { /* ignore */ } }   // connection was lost for a while: catch up
+            if (reconnected) { try { window.dispatchEvent(new CustomEvent('dash-notices-changed')); window.dispatchEvent(new CustomEvent('dash-data-changed', { detail: { type: '*' } })); } catch (e) { /* ignore */ } }   // connection was lost for a while: catch up
             remember([me]); remember(m.users); online = m.users || [];
             unread = {};
             (m.unread || []).forEach(x => { unread[x.u] = x.n; names[x.u] = x.name || x.u; });

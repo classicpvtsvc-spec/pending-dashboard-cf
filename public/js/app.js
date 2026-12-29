@@ -2759,6 +2759,58 @@ async function loadCloudData() {
     }
 }
 
+/* ==========================================================================
+   LIVE UPDATE: the Admin saved new data online while this dashboard is open (signal comes from chat.js).
+   Only the changed file(s) are read again - same loading steps as when the page opens, no refresh needed.
+   ========================================================================== */
+const liveWanted = new Set();
+let liveTimer = null, liveBusy = false;
+window.addEventListener('dash-data-changed', ev => {
+    if (!currentUser) return;
+    const t = ev && ev.detail && ev.detail.type;
+    if (t === '*') ['pending', 'registration', 'closure', 'repair', 'counter', 'budget'].forEach(x => liveWanted.add(x)); else if (t) liveWanted.add(t);
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(liveRefreshData, 3000);       // several files uploaded one after another are read together
+});
+async function liveRefreshData() {
+    if (liveBusy) { liveTimer = setTimeout(liveRefreshData, 3000); return; }
+    liveBusy = true;
+    const wanted = Array.from(liveWanted); liveWanted.clear();
+    try {
+        if (!currentUser || !wanted.length) return;
+        const res = await fetch(CLOUD_API, { cache: 'no-store' });
+        if (!res.ok) return;
+        const info = await res.json();
+        const isAdmin = currentUser.role === 'Admin';
+        const allowed = {
+            pending: true,
+            registration: canViewDaily(), closure: canViewDaily(),
+            repair: hasPerm('monthTarget') || hasPerm('revenue'), counter: hasPerm('monthTarget') || hasPerm('revenue'),
+            budget: hasPerm('monthTarget') && !isAdmin
+        };
+        const done = [];
+        for (const t of ['budget', 'pending', 'registration', 'closure', 'repair', 'counter']) {
+            if (!wanted.includes(t) || !allowed[t] || !info[t]) continue;
+            const old = cloudInfo[t];
+            if (old && old.uploadedAt === info[t].uploadedAt) continue;                 // already showing this version (e.g. the Admin who uploaded it)
+            if (t === 'pending' && cloudTempNotice) { cloudStatusNotice = '🔄 New Pending data is available online - refresh the page to see it (you are viewing your own temporary file).'; continue; }
+            const r = await fetch(`${CLOUD_API}?type=${t}`, { cache: 'no-store' });
+            if (!r.ok) continue;
+            if (t === 'budget') { if (typeof mtLoadBudgetText === 'function') mtLoadBudgetText(await r.text()); cloudInfo.budget = info.budget; done.push(t); continue; }
+            const blob = await r.blob();
+            processUploadedFile(new File([blob], info[t].fileName || `${t}.xlsx`), t);
+            cloudInfo[t] = info[t];
+            done.push(t);
+        }
+        if (done.length) {
+            cloudStatusNotice = '🔄 Updated live: ' + done.map(x => CLOUD_LABELS[x]).join(', ') + ' (new data from the Admin)';
+            setTimeout(() => { cloudStatusNotice = ''; renderLastUpdated(); }, 10000);
+        }
+        renderLastUpdated();
+    } catch (e) { console.warn('Live update failed:', e); }
+    finally { liveBusy = false; }
+}
+
 /** Called right after any file upload. Admin -> save online. Others -> temporary only. */
 function handleUploadPersistence(file, type) {
     if (currentUser && currentUser.role === 'Admin') {
