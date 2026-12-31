@@ -176,7 +176,7 @@
         };
         let h = '<thead><tr><th>Branch</th><th>Technician Name(ID)</th><th>Total Closed Jobs</th><th>Average close/day</th><th>Total Labor Amount Collected</th><th>Total In Hand pending Jobs</th><th>Parts Pending jobs</th><th>Pending Except Parts</th><th>Parts Available jobs</th></tr></thead><tbody>';
         v.rows.forEach(r => {
-            h += `<tr><td>${esc(r.branch)}</td><td class="name">${esc(r.name)}${r.code ? ' (' + esc(r.code) + ')' : ''}</td><td class="num">${r.closed || ''}</td><td class="num">${r.closed ? fmtAvgV(r.avg) : ''}</td><td class="num">${r.labor ? fmtInt(r.labor) : ''}</td>` +
+            h += `<tr><td>${esc(r.branch)}</td><td class="name">${esc(r.name)}${r.code ? ' (' + esc(r.code) + ')' : ''}</td><td class="num">${r.closed || ''}</td><td class="num">${r.closed ? fmtAvgV(r.avg) : ''}</td><td class="num${r.labor >= 18000 ? ' tp-hi' : ''}">${r.labor ? fmtInt(r.labor) : ''}</td>` +
                 cell(r.pend, r, 'ALL', 'Pending Jobs') + cell(r.pp, r, 'PARTS_PEND', 'Parts Pending') + cell(r.ep, r, 'EXCEPT_PARTS', 'Pending Except Parts') + cell(r.pa, r, 'PARTS_AVAIL', 'Parts Available') + '</tr>';
         });
         if (v.rows.length) h += `<tr class="tp-total"><td colspan="2">Total</td><td class="num">${v.tot.closed}</td><td class="num">${fmtAvgV(v.tot.avg)}</td><td class="num">${fmtInt(v.tot.labor)}</td><td class="num">${v.tot.pend}</td><td class="num">${v.tot.pp}</td><td class="num">${v.tot.ep}</td><td class="num">${v.tot.pa}</td></tr>`;
